@@ -10,8 +10,8 @@ let testSupportTargetName = "MobileSyncTestSupport"
 
 let localBinaryPath = ProcessInfo.processInfo.environment["MOBILE_SYNC_XCFRAMEWORK_PATH"]?
   .trimmingCharacters(in: .whitespacesAndNewlines)
-let remoteVersion = "0.1.60"
-let remoteChecksum = "07df98a3d8c618d30f77081f51be74547cadb8685b7e5001b93314954abea9dc"
+let remoteVersion = "0.1.61"
+let remoteChecksum = "3ee60eccd12e65a22ada2c6642e01b21ebe6a483ce6f2e7c605cd979310c455f"
 
 let binaryTarget: Target = {
   if let localBinaryPath, !localBinaryPath.isEmpty {
@@ -48,7 +48,7 @@ let package = Package(
   dependencies: [
     .package(
       url: "https://github.com/rickclephas/KMP-NativeCoroutines.git",
-      exact: "1.0.6"
+      exact: "1.0.7"
     )
   ],
   targets: [
