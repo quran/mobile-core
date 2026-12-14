@@ -57,25 +57,21 @@ public struct MobileSyncCollectionBookmark: Hashable, Sendable {
   public let bookmarkID: String
   public let sura: Int
   public let ayah: Int
-  /// When the bookmark itself last changed, not the collection or this membership.
-  public let bookmarkLastUpdated: Date
-  /// When the bookmark itself was created, not the collection or this membership.
-  public let bookmarkAddedDate: Date
+  /// When the ayah was added to this collection.
+  public let addedDate: Date
 
   public init(
     collectionID: String,
     bookmarkID: String,
     sura: Int,
     ayah: Int,
-    bookmarkLastUpdated: Date,
-    bookmarkAddedDate: Date
+    addedDate: Date
   ) {
     self.collectionID = collectionID
     self.bookmarkID = bookmarkID
     self.sura = sura
     self.ayah = ayah
-    self.bookmarkLastUpdated = bookmarkLastUpdated
-    self.bookmarkAddedDate = bookmarkAddedDate
+    self.addedDate = addedDate
   }
 }
 
@@ -155,8 +151,7 @@ extension MobileSyncCollectionBookmark {
       bookmarkID: bookmark.bookmarkId,
       sura: Int(bookmark.sura),
       ayah: Int(bookmark.ayah),
-      bookmarkLastUpdated: bookmark.bookmarkLastUpdated,
-      bookmarkAddedDate: bookmark.bookmarkAddedDate
+      addedDate: bookmark.addedDate
     )
   }
 }

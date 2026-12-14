@@ -151,7 +151,8 @@ final class PersistenceImportIntegrationTests: XCTestCase {
     XCTAssertEqual(favoriteBookmark.bookmarkID, studyBookmark.bookmarkID)
     XCTAssertEqual(studyBookmark.sura, 2)
     XCTAssertEqual(studyBookmark.ayah, 255)
-    XCTAssertEqual(studyBookmark.bookmarkAddedDate, date(50))
+    XCTAssertEqual(favoriteBookmark.addedDate, date(50))
+    XCTAssertEqual(studyBookmark.addedDate, date(75))
   }
 
   func testNewestHighlightWinsAndReplayIsSkipped() async throws {

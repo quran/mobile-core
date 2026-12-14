@@ -59,6 +59,16 @@ final class DataServiceIntegrationTests: XCTestCase {
     XCTAssertFalse(removedAgain)
   }
 
+  func testMembershipIsDatedWhenTheVerseJoinedThatCollection() async throws {
+    let duas = try await database.quranDataService.createCollection(named: "Duas", timestamp: date(100))
+    _ = try await database.quranDataService.setAyahHighlight(sura: 2, ayah: 255, color: .yellow, timestamp: date(150))
+
+    let bookmark = try await database.quranDataService.addAyahBookmarkToCollection(
+      collectionID: duas.id, sura: 2, ayah: 255, timestamp: date(300))
+
+    XCTAssertEqual(bookmark.addedDate, date(300))
+  }
+
   func testHighlights() async throws {
     _ = try await database.quranDataService.setAyahHighlight(sura: 2, ayah: 255, color: .blue, timestamp: date(100))
     let replaced = try await database.quranDataService.setAyahHighlight(

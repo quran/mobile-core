@@ -13,8 +13,7 @@ final class MobileSyncModelMappingTests: XCTestCase {
           name: "Favorites", lastUpdated: date(10), id: "1", isDefault: true, isSystem: false, isReadOnly: false),
         bookmarks: [
           CollectionAyahBookmark(
-            collectionId: "1", bookmarkId: "9", sura: 2, ayah: 255, bookmarkLastUpdated: date(20),
-            bookmarkAddedDate: date(5))
+            collectionId: "1", bookmarkId: "9", sura: 2, ayah: 255, addedDate: date(15))
         ]
       ),
       CollectionWithAyahBookmarks(
@@ -32,8 +31,7 @@ final class MobileSyncModelMappingTests: XCTestCase {
             id: "1", name: "Favorites", lastUpdated: date(10), isDefault: true, isSystem: false, isReadOnly: false),
           bookmarks: [
             MobileSyncCollectionBookmark(
-              collectionID: "1", bookmarkID: "9", sura: 2, ayah: 255, bookmarkLastUpdated: date(20),
-              bookmarkAddedDate: date(5))
+              collectionID: "1", bookmarkID: "9", sura: 2, ayah: 255, addedDate: date(15))
           ]
         ),
         MobileSyncCollectionWithBookmarks(
