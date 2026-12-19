@@ -12,4 +12,9 @@ final class MobileSyncLoggingTests: XCTestCase {
       XCTAssertEqual(swift.kotlinSeverity, kotlin)
     }
   }
+
+  func testMapsEveryLogDetailToKotlin() {
+    let swift: [MobileSync.MobileSyncLogDetail] = [.safe, .full]
+    XCTAssertEqual(swift.map(\.kotlinDetail), Shared.MobileSyncLogDetail.entries)
+  }
 }

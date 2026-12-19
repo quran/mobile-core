@@ -37,7 +37,8 @@ struct PrintLogSink: MobileSyncLogSink {
   }
 }
 
-// Configure logging before creating the graph: HTTP clients read it when they are created.
+// Configure logging before creating the graph to capture startup. Logs hold no user content unless
+// `detail: .full` is passed for a private recording (see MobileSyncLogDetail).
 MobileSyncLogging.configure(sink: PrintLogSink(), minSeverity: .info)
 
 // The process-wide graph. Later calls return the same graph; in debug builds, different arguments assert.

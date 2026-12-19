@@ -11,23 +11,43 @@ public enum MobileSyncLogSeverity: Hashable, Sendable {
   case assert
 }
 
-/// Receives MobileSync's logs, possibly from several threads at once. A logged error's stack trace
-/// follows the message on its own lines.
+/// How much MobileSync logs at `debug` and below. At `info` and above, both produce the same logs.
+public enum MobileSyncLogDetail: Hashable, Sendable {
+  /// No user content, credentials or server text: HTTP calls log only the method, route, status, time
+  /// and failure type, and an error logs only its type. The default.
+  case safe
+  /// For a private recording the user agreed to, at `debug` or below. Adds sync request and response
+  /// bodies, including note text and any new fields, the profile's name and email, response headers
+  /// such as gateway request IDs, OAuth error codes and stack traces for selected failures.
+  /// Credentials stay out.
+  case full
+}
+
+/// Receives MobileSync's logs, possibly from several threads at once.
+///
+/// With ``MobileSyncLogDetail/full``, write each message whole: one batch of notes can run past
+/// 180,000 characters. Keep that sink out of crash reports and the system log.
 public protocol MobileSyncLogSink: Sendable {
   func log(severity: MobileSyncLogSeverity, tag: String, message: String)
 }
 
 /// Chooses where MobileSync's logs go. Until configured, they go to the platform log.
 public enum MobileSyncLogging {
-  /// Sends MobileSync's logs at `minSeverity` or above to `sink`.
+  /// Sends MobileSync's logs at `minSeverity` or above to `sink`, with `detail` at `debug` and below.
   ///
-  /// At `debug` or below, HTTP calls also log headers and bodies, which hold user content such as
-  /// note text. HTTP clients read this when they are created, so call it before
-  /// ``MobileSyncGraph/shared(environment:clientID:clientSecret:)``.
-  public static func configure(sink: some MobileSyncLogSink, minSeverity: MobileSyncLogSeverity) {
+  /// Call it before ``MobileSyncGraph/shared(environment:clientID:clientSecret:)`` to capture startup.
+  /// Calling it again takes effect at once, including for requests in flight. To end a
+  /// ``MobileSyncLogDetail/full`` recording, call it again with ``MobileSyncLogDetail/safe``, including
+  /// on sign-out. Messages already being written to the previous sink can still arrive there.
+  public static func configure(
+    sink: some MobileSyncLogSink,
+    minSeverity: MobileSyncLogSeverity,
+    detail: MobileSyncLogDetail = .safe
+  ) {
     Shared.MobileSyncLogging.shared.configure(
       sink: KotlinLogSink(sink),
-      minSeverity: minSeverity.kotlinSeverity
+      minSeverity: minSeverity.kotlinSeverity,
+      detail: detail.kotlinDetail
     )
   }
 }
@@ -68,6 +88,15 @@ extension MobileSyncLogSeverity {
     case .warn: .warn
     case .error: .error
     case .assert: .assert
+    }
+  }
+}
+
+extension MobileSyncLogDetail {
+  var kotlinDetail: Shared.MobileSyncLogDetail {
+    switch self {
+    case .safe: .safe
+    case .full: .full
     }
   }
 }

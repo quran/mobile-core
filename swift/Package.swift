@@ -10,8 +10,8 @@ let testSupportTargetName = "MobileSyncTestSupport"
 
 let localBinaryPath = ProcessInfo.processInfo.environment["MOBILE_SYNC_XCFRAMEWORK_PATH"]?
   .trimmingCharacters(in: .whitespacesAndNewlines)
-let remoteVersion = "0.1.66"
-let remoteChecksum = "e92726fa24b45a42988dcc7e6cbf8f4256833f23ae1263d30f3ea1c49319b433"
+let remoteVersion = "0.1.67"
+let remoteChecksum = "99b5c4daa1f9e0871fafd777ea08792c23daa70d5331fb57b204a8769cee6f97"
 
 let binaryTarget: Target = {
   if let localBinaryPath, !localBinaryPath.isEmpty {
