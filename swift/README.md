@@ -1,8 +1,9 @@
-# mobile-sync-spm
+# MobileCore Swift package
 
-A Swift package that wraps the `Shared` XCFramework from [quran/mobile-sync](https://github.com/quran/mobile-sync),
-the Kotlin Multiplatform authentication, local storage and sync stack for Quran apps, in a Swift-only API.
-Apps `import MobileSync` and never see a Kotlin type.
+The Swift package of [mobile-core](../README.md): it wraps the `Shared` XCFramework that this repository's Kotlin
+Multiplatform code builds (authentication, local storage and sync for Quran apps) in a Swift-only API. Apps
+`import MobileCore` and never see a Kotlin type. `Package.swift` is at the repository root; the Swift code is here,
+in `swift/`.
 
 ## Installation
 
@@ -10,26 +11,30 @@ Add the package with Swift Package Manager (iOS 15 or later, `swift-tools-versio
 
 ```swift
 dependencies: [
-  .package(url: "https://github.com/quran/mobile-sync-spm.git", .upToNextMinor(from: "0.4.0")),
+  .package(url: "https://github.com/quran/mobile-core.git", .upToNextMinor(from: "0.2.0")),
 ],
 ```
 
-Releases before 1.0 can break the API in a minor version, hence `.upToNextMinor`.
+Releases before 1.0 can break the API in a minor version, hence `.upToNextMinor`. The package is versioned with
+the rest of mobile-core: Swift package 0.2.0 ships the Kotlin code of mobile-core 0.2.0.
 
 | Product | Use |
 | --- | --- |
-| `MobileSync` | The API for apps: the graph, data and auth services, logging, and their Swift types. |
-| `MobileSyncTestSupport` | A real MobileSync database for tests. It imports XCTest, so link it from test targets only. |
+| `MobileCore` | The API for apps: the graph, data and auth services, logging, and their Swift types. |
+| `MobileCoreTestSupport` | A real MobileCore database for tests. It imports XCTest, so link it from test targets only. |
 
 ```swift
-.target(name: "App", dependencies: [.product(name: "MobileSync", package: "mobile-sync-spm")]),
-.testTarget(name: "AppTests", dependencies: [.product(name: "MobileSyncTestSupport", package: "mobile-sync-spm")]),
+.target(name: "App", dependencies: [.product(name: "MobileCore", package: "mobile-core")]),
+.testTarget(name: "AppTests", dependencies: [.product(name: "MobileCoreTestSupport", package: "mobile-core")]),
 ```
+
+Before 0.2.0 this package was [quran/mobile-sync-spm](https://github.com/quran/mobile-sync-spm), with the
+`MobileSync` and `MobileSyncTestSupport` products. Its Swift types keep their `MobileSync` names for now.
 
 ## Usage
 
 ```swift
-import MobileSync
+import MobileCore
 
 struct PrintLogSink: MobileSyncLogSink {
   func log(severity: MobileSyncLogSeverity, tag: String, message: String) {
@@ -163,14 +168,14 @@ session.
 
 Auth calls throw `MobileSyncAuthenticationError`.
 
-## Testing with MobileSyncTestSupport
+## Testing with MobileCoreTestSupport
 
 `MobileSyncTestDatabase.shared` is the real MobileSync database in a file only the test process uses, with
 local data only (no sign-in). It is closed and deleted when the test bundle finishes.
 
 ```swift
-import MobileSync
-import MobileSyncTestSupport
+import MobileCore
+import MobileCoreTestSupport
 import XCTest
 
 final class NotesTests: XCTestCase {
@@ -196,54 +201,30 @@ debug builds either call trips an assertion.
 ## Development
 
 Run the tests the way CI does (`.github/workflows/ci.yml`). The product schemes have no test action, so
-`scripts/test.sh` runs the `MobileSync-Package` scheme on an iPhone simulator, preferring one whose iOS version
-matches the SDK's:
+`swift/scripts/test.sh` runs the `MobileCore-Package` scheme on an iPhone simulator, preferring one whose iOS version
+matches the SDK's. Between releases, `Package.swift` names the last release's XCFramework while the Kotlin code
+has moved on, so test against one built from your checkout (from the repository root):
 
 ```bash
-scripts/test.sh
+export MOBILE_CORE_XCFRAMEWORK_PATH="$(swift/scripts/build-xcframework.sh --simulator-only)"
+swift/scripts/test.sh
 ```
 
-The KMP-NativeCoroutines version pinned in `Package.swift` must match `native-coroutines` in mobile-sync's
-`gradle/libs.versions.toml` at tag `v<remoteVersion>`, since the Swift package and the Kotlin plugin that builds
-`Shared` are two halves of one library. The Release Wrapper sets it from that file, and CI checks it with
-`scripts/check-native-coroutines.sh`, which also runs locally (`--update` sets the pin instead of failing).
-
-### Using a locally built XCFramework
-
-By default `Package.swift` downloads `Shared` from the mobile-sync release named by `remoteVersion`. To try
-unreleased mobile-sync changes, build the XCFramework in mobile-sync and point `MOBILE_SYNC_XCFRAMEWORK_PATH`
-at it. The path must be relative to this package's root; SwiftPM rejects absolute paths.
-
-```bash
-# In mobile-sync, checked out next to this repository:
-./gradlew :umbrella:assembleSharedXCFramework
-```
-
-```bash
-MOBILE_SYNC_XCFRAMEWORK_PATH=../mobile-sync/umbrella/build/XCFrameworks/debug/Shared.xcframework scripts/test.sh
-```
-
+`build-xcframework.sh` prints the path relative to the repository root, the only form SwiftPM accepts. Without
+`--simulator-only` it builds the full XCFramework (device and simulator); `--release` builds the release one.
 Xcode reads the variable when it launches, so quit it, then start it with the variable set to use the local
 binary there:
 
 ```bash
-open -a Xcode --env MOBILE_SYNC_XCFRAMEWORK_PATH=../mobile-sync/umbrella/build/XCFrameworks/debug/Shared.xcframework .
+open -a Xcode --env MOBILE_CORE_XCFRAMEWORK_PATH="$MOBILE_CORE_XCFRAMEWORK_PATH" .
 ```
+
+The KMP-NativeCoroutines version pinned in `Package.swift` must match `native-coroutines` in
+`gradle/libs.versions.toml`, since the Swift package and the Kotlin plugin that builds `Shared` are two halves of
+one library. CI checks it with `swift/scripts/check-native-coroutines.sh`, which also runs locally (`--update` sets
+the pin instead of failing).
 
 ## Releasing
 
-Releases are made by the **Release Wrapper** workflow ([`.github/workflows/release.yml`](.github/workflows/release.yml)).
-Given a mobile-sync release (`kmp_version`) and this package's next version (`package_version`), it points
-`Package.swift` at that release's XCFramework and checksum and at the KMP-NativeCoroutines version it was built
-with, builds and runs the tests, commits
-`Release <package_version>` to main and tags `v<package_version>`. It refuses a version that is already tagged:
-
-```bash
-gh workflow run release.yml -R quran/mobile-sync-spm -f kmp_version=<mobile-sync version> -f package_version=<next version>
-```
-
-For example, 0.2.1 was released with `kmp_version=0.1.34` and `package_version=0.2.1`.
-
-This package's versions are its own, not mobile-sync's; `remoteVersion` in `Package.swift` names the
-mobile-sync release it ships. See [AGENTS.md](AGENTS.md) for when a release needs a PR and how versions are
-chosen.
+The Swift package is released with the rest of mobile-core by the `Release` workflow; see "Releases" in the
+[repository README](../README.md#releases).

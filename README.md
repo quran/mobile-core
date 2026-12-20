@@ -1,6 +1,7 @@
-# mobile-sync
+# mobile-core
 
-Kotlin Multiplatform sync/data stack for Quran mobile apps.
+The shared Kotlin Multiplatform foundation of the Quran.com Android and iOS apps, and the Swift package that
+ships it to iOS apps.
 
 This repository contains shared modules used by Android and iOS apps for:
 - Authentication (OIDC)
@@ -8,12 +9,18 @@ This repository contains shared modules used by Android and iOS apps for:
 - Sync engine orchestration
 - A unified managed data API (`QuranDataService`)
 
+Android apps use the Maven artifacts (`com.quran:mobile-core`); iOS apps use the `MobileCore` Swift package,
+whose docs are in [swift/README.md](swift/README.md). Before 0.2.0 this repository was
+[quran/mobile-sync](https://github.com/quran/mobile-sync) and the Swift package
+[quran/mobile-sync-spm](https://github.com/quran/mobile-sync-spm).
+
 ## Table of Contents
 - [Architecture](#architecture)
 - [Modules](#modules)
 - [Requirements](#requirements)
 - [Quick Start](#quick-start)
 - [Usage](#usage)
+- [Swift package](#swift-package)
 - [Run the Demos](#run-the-demos)
 - [Build, Test, and Release Commands](#build-test-and-release-commands)
 - [Related Repositories](#related-repositories)
@@ -56,7 +63,7 @@ flowchart LR
 | `:auth` | OIDC login/logout, auth state, token handling |
 | `:persistence` | The app database (`MobileSyncDatabase`) and the repositories for bookmarks/collections/notes/reading sessions, over `:syncengine`'s plain tables |
 | `:syncengine` | The sync engine (`com.quran:syncengine`) and its plain domain tables. See [SYNC_ENGINE.md](SYNC_ENGINE.md). |
-| `:sync-pipelines` | DI graph, the sync client and scheduler, and the `QuranDataService` managed data API |
+| `:sync-pipelines` | DI graph, the sync client and scheduler, and the `QuranDataService` managed data API; published as the top-level `com.quran:mobile-core` artifact |
 | `:umbrella` | iOS XCFramework export (`Shared.xcframework`) |
 | `:demo:android` | Android sample app (Compose) |
 | `:demo:common` | Shared demo helpers/models |
@@ -84,8 +91,8 @@ PKCE and must not embed OAuth client secrets.
 
 1. Clone and enter the repo:
 ```bash
-git clone https://github.com/quran/mobile-sync.git
-cd mobile-sync
+git clone https://github.com/quran/mobile-core.git
+cd mobile-core
 ```
 
 2. Ensure Gradle can resolve dependencies:
@@ -148,11 +155,11 @@ If you override `AuthConfig.redirectUri` or `AuthConfig.postLogoutRedirectUri` o
 the corresponding manifest placeholders aligned with those URIs.
 
 Graph construction does not require an Android `Activity`. Build the graph from application
-context and runtime configuration. To route Mobile Sync diagnostics to the app's logger, add
-`com.quran:logging` at the same version as `com.quran:mobile-sync`. Call
+context and runtime configuration. To route mobile-core diagnostics to the app's logger, add
+`com.quran:logging` at the same version as `com.quran:mobile-core`. Call
 `MobileSyncLogging.configure(sink, minSeverity)` before `SharedDependencyGraph.init` to capture
 startup. Change the level or sink later with another call, including for existing HTTP clients.
-Until configured, diagnostics go to the platform log. Mobile Sync uses its own Kermit configuration
+Until configured, diagnostics go to the platform log. mobile-core uses its own Kermit configuration
 and leaves the host's logger alone.
 
 **`SAFE` is the default** before configuration and on every two-argument call. Even at `DEBUG`
@@ -262,6 +269,9 @@ graph.authService.login(uiLocales = listOf(activity.resources.configuration.loca
 ```
 
 ### 2. Initialize managed app graph (iOS/Swift)
+
+This section uses the Kotlin framework directly, as the iOS demo does. Apps use the `MobileCore` Swift
+package instead, which wraps it in a Swift-only API; see [swift/README.md](swift/README.md).
 
 As on Android, call `MobileSyncLogging.configure(sink:minSeverity:)` before
 `SharedDependencyGraph.doInit` to capture startup. You can reconfigure it while the app runs.
@@ -439,6 +449,19 @@ Override for release-like builds:
 ./gradlew :auth:build -Pbuildkonfig.flavor=release
 ```
 
+## Swift package
+
+`Package.swift` at the repository root defines the `MobileCore` Swift package; its code is in `swift/`. Its
+binary target is the `Shared.xcframework` that `:umbrella` builds, downloaded from this repository's GitHub
+release for the version, or built from the checkout when `MOBILE_CORE_XCFRAMEWORK_PATH` is set:
+
+```bash
+export MOBILE_CORE_XCFRAMEWORK_PATH="$(swift/scripts/build-xcframework.sh --simulator-only)"
+swift/scripts/test.sh
+```
+
+See [swift/README.md](swift/README.md) for its API and development notes.
+
 ## Run the Demos
 
 ### Android demo
@@ -543,22 +566,59 @@ replace `pageStarts` (and `source`) in that file and run the generator as above.
 
 ### Releases
 
-The manual `Release` workflow bumps the version and tags it, attaches the iOS XCFramework to a GitHub Release, and publishes the Android/JVM artifacts to the GitHub Pages Maven repository on the `gh-pages` branch. Android apps resolve it with:
+One version covers everything: the Maven artifacts, the XCFramework and the Swift package. The manual
+`Release` workflow (`.github/workflows/release.yml`) takes it as its `version` input, e.g. `0.2.0`, or
+`0.2.0-rc.1` for a prerelease:
+
+```bash
+gh workflow run release.yml -R quran/mobile-core -f version=0.2.0
+```
+
+1. `prepare` checks the version is new and newer than every tag, and records main's commit.
+2. `kotlin` (Linux) runs the JVM and Android tests and builds the Android/JVM Maven artifacts; `apple` (macOS)
+   builds the release XCFramework and runs the Swift tests against it. A failure in either stops the release
+   before anything is published.
+3. `publish` commits `chore: release <version>` to main, which writes the version into `gradle.properties` and
+   the XCFramework's version and checksum into `Package.swift`, then publishes the GitHub release with the
+   XCFramework attached. Publishing the draft release creates the tag, so a tag never lacks its XCFramework.
+4. `artifacts` adds the Maven artifacts to [quran/mobile-core-artifacts](https://github.com/quran/mobile-core-artifacts),
+   trims it to the versions its `retention.json` keeps, and waits until GitHub Pages serves the release.
+5. `central` (optional, `publish_to_central`) uploads the release to Maven Central.
+
+If main moves while a release runs, `publish` stops; run the release again. Any other failure can be retried
+with "Re-run failed jobs": each job reuses what the earlier ones built and skips what is already done. A
+Swift-only change ships in the next release like any other.
+
+Android apps resolve the artifacts with:
 ```kotlin
-maven("https://quran.github.io/mobile-sync/maven") {
+maven("https://quran.github.io/mobile-core-artifacts/maven") {
     content { includeGroup("com.quran") }
 }
 ```
 
-Maven Central releases stay manual and infrequent. Publish them from a release tag so both repositories serve the same build for a version.
+#### Maven repository retention
 
-Publish the GitHub Pages artifacts to a local folder to inspect them:
+quran/mobile-core-artifacts keeps the newest `keep_last` releases (30) plus any version listed in `keep` in its
+`retention.json`, for an app branch that still builds against an older one. A prerelease stays until a newer
+release ships. Each release replaces its main with a single commit, so removed versions don't stay in its
+history. To change what it keeps, edit `retention.json` there; the next release applies it, or run
+`scripts/maven_artifacts.py update --site <checkout>` and push the result as a single commit.
+
+Publish the Maven artifacts to a local folder to inspect them:
 ```bash
-./gradlew publishToGitHubPages -PgithubPagesMavenDir=/tmp/mobile-sync-maven
+./gradlew publishToGitHubPages -PgithubPagesMavenDir=/tmp/mobile-core-maven
 ```
+
+#### Release secrets
+
+- `ARTIFACTS_DEPLOY_KEY`: the private half of a deploy key with write access on quran/mobile-core-artifacts.
+  The `artifacts` job pushes with it.
+- For `publish_to_central`: `MAVEN_CENTRAL_USERNAME` and `MAVEN_CENTRAL_PASSWORD` (a Central Portal user token
+  for the `com.quran` namespace), and `SIGNING_KEY` and `SIGNING_KEY_PASSWORD` (the ASCII-armored GPG key that
+  signs the artifacts, and its passphrase). The job uploads the deployment; release it in the Central Portal.
 
 ## Related Repositories
 
-- [mobile-sync-spm](https://github.com/quran/mobile-sync-spm)
+- [mobile-core-artifacts](https://github.com/quran/mobile-core-artifacts): the Maven repository the Android apps use
 - [quran_android](https://github.com/quran/quran_android)
 - [quran-ios](https://github.com/quran/quran-ios)

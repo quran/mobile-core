@@ -2,5 +2,15 @@
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": [
     "config:recommended"
+  ],
+  "packageRules": [
+    {
+      "description": "The KMP-NativeCoroutines Gradle plugin and Swift package must move together (swift/scripts/check-native-coroutines.sh).",
+      "matchPackageNames": [
+        "/nativecoroutines/i",
+        "/KMP-NativeCoroutines/i"
+      ],
+      "groupName": "KMP-NativeCoroutines"
+    }
   ]
 }

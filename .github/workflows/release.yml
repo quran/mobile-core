@@ -1,196 +1,379 @@
 name: Release
 
+# One version for everything: the Kotlin artifacts, the XCFramework and the Swift package. Each job can be
+# re-run on its own ("Re-run failed jobs"): later jobs reuse what earlier ones built and skip what is done.
 on:
   workflow_dispatch:
     inputs:
-      release_number:
-        description: "Release number, e.g. 0.0.8"
+      version:
+        description: "Version to release, e.g. 0.2.0 or 0.2.0-rc.1 (no leading v)"
         required: true
-      target_branch:
-        description: "Branch to release from"
-        required: true
-        default: "main"
+      publish_to_central:
+        description: "Also upload the release to Maven Central (needs the Central secrets; see README.md)"
+        type: boolean
+        default: false
 
 permissions:
-  contents: write
+  contents: read
 
-# Releases push to the target branch and gh-pages, so never run two at once.
+# Releases push to main and to mobile-core-artifacts, so never run two at once.
 concurrency:
   group: release
   cancel-in-progress: false
 
 env:
-  XCF_NAME: Shared
-  # Only the release XCFramework ships; assembleSharedXCFramework would also link a debug one.
-  XCF_GRADLE_TASK: umbrella:assembleSharedReleaseXCFramework
-  XCF_OUTPUT_DIR: umbrella/build/XCFrameworks/release
-  PAGES_BRANCH: gh-pages
+  VERSION: ${{ inputs.version }}
 
 jobs:
-  build-and-release:
-    runs-on: macos-latest
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      sha: ${{ steps.check.outputs.sha }}
+      prerelease: ${{ steps.check.outputs.prerelease }}
 
     steps:
-      - name: Checkout
-        uses: actions/checkout@v7
+      - name: Check the branch
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error::Run the Release workflow on main."
+          exit 1
+
+      - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.target_branch }}
           fetch-depth: 0
 
-      - name: Prepare Release
-        id: release
-        shell: bash
-        env:
-          RELEASE_NUMBER: ${{ inputs.release_number }}
-          TARGET_BRANCH: ${{ inputs.target_branch }}
+      - name: Check the version
+        id: check
         run: |
           set -euo pipefail
+          python3 - <<'PY'
+          import os, subprocess, sys
+          sys.path.insert(0, "scripts")
+          from maven_artifacts import Version
 
-          if [[ ! "$RELEASE_NUMBER" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "Release number must be semver-like, e.g. 0.0.8 or 0.0.8-beta.1" >&2
-            exit 1
+          version = os.environ["VERSION"]
+          new = Version.parse(version)
+          if new is None:
+              sys.exit(f"::error::'{version}' must look like 1.2.3 or 1.2.3-rc.1, with no leading v.")
+          tags = subprocess.run(["git", "tag", "--list", "v*"], capture_output=True, text=True, check=True).stdout.split()
+          existing = [parsed for parsed in (Version.parse(tag[1:]) for tag in tags) if parsed is not None]
+          if any(parsed.text == version for parsed in existing):
+              sys.exit(f"::error::v{version} is already released; pick the next version.")
+          newest = max(existing, default=None)
+          if newest is not None and new < newest:
+              sys.exit(f"::error::{version} is older than the newest release, {newest.text}.")
+          PY
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [[ "$VERSION" == *-* ]]; then
+            echo "prerelease=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "prerelease=false" >> "$GITHUB_OUTPUT"
           fi
 
-          if ! git check-ref-format --branch "$TARGET_BRANCH" >/dev/null; then
-            echo "Invalid target branch: $TARGET_BRANCH" >&2
-            exit 1
-          fi
+  # Kotlin tests, then the Android/JVM Maven artifacts. Linux is enough for both.
+  kotlin:
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
-          tag_name="v${RELEASE_NUMBER}"
-          if git rev-parse -q --verify "refs/tags/${tag_name}" >/dev/null; then
-            echo "Tag ${tag_name} already exists locally" >&2
-            exit 1
-          fi
-          if git ls-remote --exit-code --tags origin "refs/tags/${tag_name}" >/dev/null 2>&1; then
-            echo "Tag ${tag_name} already exists on origin" >&2
-            exit 1
-          fi
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
 
-          if [[ ! -f gradle.properties ]]; then
-            echo "gradle.properties not found" >&2
-            exit 1
-          fi
-          if ! grep -qE '^version[[:space:]]*=' gradle.properties; then
-            echo "version property missing in gradle.properties" >&2
-            exit 1
-          fi
-
-          awk -v version="$RELEASE_NUMBER" '
-            /^version[[:space:]]*=/ {
-              print "version=" version
-              next
-            }
-            { print }
-          ' gradle.properties > gradle.properties.tmp
-          mv gradle.properties.tmp gradle.properties
-
-          if git diff --quiet -- gradle.properties; then
-            echo "gradle.properties already has version ${RELEASE_NUMBER}" >&2
-            exit 1
-          fi
-
-          echo "version=$RELEASE_NUMBER" >> "$GITHUB_OUTPUT"
-          echo "tag-name=$tag_name" >> "$GITHUB_OUTPUT"
-          echo "target-branch=$TARGET_BRANCH" >> "$GITHUB_OUTPUT"
-
-      - name: Set up JDK 
+      - name: Set up JDK
         uses: actions/setup-java@v6
         with:
           java-version: "25"
           distribution: "temurin"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Run tests
+        run: ./gradlew jvmTest testAndroidHostTest --stacktrace --continue
+
+      - name: Build the Maven artifacts
+        run: ./gradlew publishToGitHubPages -Pversion="$VERSION" -PgithubPagesMavenDir="$RUNNER_TEMP/maven" --stacktrace
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: maven
+          path: ${{ runner.temp }}/maven
+          if-no-files-found: error
+
+  # The XCFramework, then the Swift tests against it: a Swift package that doesn't build or pass stops the
+  # release before anything is published.
+  apple:
+    needs: prepare
+    runs-on: macos-26
+    timeout-minutes: 60
+    outputs:
+      checksum: ${{ steps.package.outputs.checksum }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_26.2.app"
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: "25"
+          distribution: "temurin"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
 
       - name: Read Kotlin version
         id: kotlin
         run: echo "version=$(sed -n 's/^kotlin = "\(.*\)"$/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
 
-      # Same key as the Gradle CI apple job, so releases reuse the toolchain CI saved on main.
+      # Same key as CI's apple job, so releases reuse the toolchain CI saved on main.
       - name: Cache Kotlin/Native dependencies
         uses: actions/cache@v6
         with:
           path: ~/.konan/dependencies
           key: konan-dependencies-${{ runner.os }}-${{ runner.arch }}-${{ steps.kotlin.outputs.version }}
 
-      - name: Build XCFramework
-        run: ./gradlew $XCF_GRADLE_TASK --stacktrace -Dorg.gradle.jvmargs="-Xmx6144m -Dfile.encoding=UTF-8 -Dkotlin.daemon.jvm.options=-Xmx6144m"
-
-      - name: Package XCFramework
-        id: package
-        shell: bash
+      - name: Build the XCFramework
+        id: xcframework
         run: |
-          set -euo pipefail
+          path="$(swift/scripts/build-xcframework.sh --release -Pversion="$VERSION" --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx6144m -Dfile.encoding=UTF-8 -Dkotlin.daemon.jvm.options=-Xmx6144m")"
+          echo "path=$path" >> "$GITHUB_OUTPUT"
 
-          version="${{ steps.release.outputs.version }}"
-          tag_name="${{ steps.release.outputs.tag-name }}"
-          archive_name="${XCF_NAME}-${version}.xcframework.zip"
-          output_dir="$XCF_OUTPUT_DIR"
-          cd "$output_dir"
-          rm -f "${XCF_NAME}.xcframework.zip" "$archive_name"
-          zip -r "$archive_name" "${XCF_NAME}.xcframework"
-
-          echo "archive-path=$output_dir/$archive_name" >> "$GITHUB_OUTPUT"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag-name=$tag_name" >> "$GITHUB_OUTPUT"
-
-      # Android consumes the GitHub Pages Maven repository; Maven Central releases stay manual.
-      - name: Build GitHub Pages Maven Repository
-        shell: bash
+      - name: Run Swift tests
         env:
-          PAGES_DIR: ${{ runner.temp }}/gh-pages
+          MOBILE_CORE_XCFRAMEWORK_PATH: ${{ steps.xcframework.outputs.path }}
+        run: swift/scripts/test.sh
+
+      - name: Package the XCFramework
+        id: package
+        env:
+          XCFRAMEWORK: ${{ steps.xcframework.outputs.path }}
         run: |
           set -euo pipefail
+          archive="$RUNNER_TEMP/xcframework/Shared-${VERSION}.xcframework.zip"
+          mkdir -p "$(dirname "$archive")"
+          (cd "$(dirname "$XCFRAMEWORK")" && zip -q -r -X -y "$archive" Shared.xcframework)
+          # SwiftPM's binary target checksum is the archive's SHA-256.
+          echo "checksum=$(shasum -a 256 "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-          if git ls-remote --exit-code --heads origin "$PAGES_BRANCH" >/dev/null; then
-            git fetch origin "$PAGES_BRANCH"
-            git worktree add -B "$PAGES_BRANCH" "$PAGES_DIR" "origin/$PAGES_BRANCH"
-          else
-            git worktree add --orphan -b "$PAGES_BRANCH" "$PAGES_DIR"
-          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xcframework
+          path: ${{ runner.temp }}/xcframework
+          if-no-files-found: error
 
-          # Serve the files as-is instead of building them with Jekyll.
-          touch "$PAGES_DIR/.nojekyll"
-          ./gradlew publishToGitHubPages --stacktrace -PgithubPagesMavenDir="$PAGES_DIR/maven" -Dorg.gradle.jvmargs="-Xmx6144m -Dfile.encoding=UTF-8 -Dkotlin.daemon.jvm.options=-Xmx6144m"
+  # The release commit on main, then the GitHub release, whose publishing creates the tag. The tag and the
+  # XCFramework it names appear together, so SwiftPM never sees one without the other.
+  publish:
+    needs: [prepare, kotlin, apple]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
 
-      - name: Commit and Tag Release
-        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: xcframework
+          path: ${{ runner.temp }}/xcframework
+
+      - name: Commit the release
+        id: commit
+        env:
+          SHA: ${{ needs.prepare.outputs.sha }}
+          CHECKSUM: ${{ needs.apple.outputs.checksum }}
         run: |
           set -euo pipefail
-
-          version="${{ steps.release.outputs.version }}"
-          tag_name="${{ steps.release.outputs.tag-name }}"
-          target_branch="${{ steps.release.outputs.target-branch }}"
-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add gradle.properties
-          git commit -m "chore: bump version to ${version}"
-          git tag -a "$tag_name" -m "$tag_name"
-          git push origin "HEAD:${target_branch}"
-          git push origin "$tag_name"
+          subject="chore: release ${VERSION}"
+          git fetch --quiet --tags origin main
+          head="$(git rev-parse origin/main)"
 
-      - name: Push GitHub Pages Maven Repository
-        shell: bash
+          if git rev-parse --quiet --verify "refs/tags/v${VERSION}" > /dev/null; then
+            commit="$(git rev-parse "v${VERSION}^{commit}")"
+            echo "v${VERSION} already exists at ${commit}."
+          elif [[ "$(git log -1 --format=%s "$head")" == "$subject" && "$(git rev-parse "$head^")" == "$SHA" ]]; then
+            commit="$head"
+            echo "An earlier attempt already committed the release: ${commit}."
+          elif [[ "$head" != "$SHA" ]]; then
+            echo "::error::main moved from ${SHA} to ${head} during the release, so the built artifacts no longer match it. Run the release again."
+            exit 1
+          else
+            git checkout --quiet --detach "$SHA"
+            scripts/set-release-version.py "$VERSION" "$CHECKSUM"
+            git commit --quiet -am "$subject"
+            git push --quiet origin HEAD:main
+            commit="$(git rev-parse HEAD)"
+            echo "Committed the release: ${commit}."
+          fi
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+
+      - name: Publish the GitHub release
         env:
-          PAGES_DIR: ${{ runner.temp }}/gh-pages
+          GH_TOKEN: ${{ github.token }}
+          COMMIT: ${{ steps.commit.outputs.commit }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
         run: |
           set -euo pipefail
+          tag="v${VERSION}"
+          archive="$RUNNER_TEMP/xcframework/Shared-${VERSION}.xcframework.zip"
+          state="$(gh release view "$tag" --json isDraft --jq 'if .isDraft then "draft" else "published" end' 2>/dev/null || echo missing)"
 
-          version="${{ steps.release.outputs.version }}"
-          cd "$PAGES_DIR"
-          git add -A
-          git commit -m "chore: publish ${version} to the GitHub Pages Maven repository"
-          git push origin "$PAGES_BRANCH"
+          if [[ "$state" == "published" ]]; then
+            echo "${tag} is already published."
+            exit 0
+          fi
+          if [[ "$state" == "missing" ]]; then
+            {
+              echo "Swift package: \`.package(url: \"https://github.com/quran/mobile-core.git\", exact: \"${VERSION}\")\`, product \`MobileCore\`."
+              echo
+              echo "Android/JVM: \`com.quran:mobile-core:${VERSION}\` from \`https://quran.github.io/mobile-core-artifacts/maven\`."
+            } > "$RUNNER_TEMP/notes.md"
+            gh release create "$tag" "$archive" --draft --target "$COMMIT" --title "mobile-core ${VERSION}" \
+              --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
+          else
+            gh release upload "$tag" "$archive" --clobber
+          fi
+          if [[ "$PRERELEASE" == "true" ]]; then
+            gh release edit "$tag" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$tag" --draft=false --latest
+          fi
+          echo "Published ${tag}."
 
-      - name: Publish Release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ steps.package.outputs.tag-name }}
-          name: Shared XCFramework ${{ steps.package.outputs.version }}
-          draft: false
-          prerelease: ${{ contains(steps.package.outputs.version, '-') }}
-          make_latest: ${{ !contains(steps.package.outputs.version, '-') }}
-          files: ${{ steps.package.outputs.archive-path }}
+  # The Android/JVM artifacts in quran/mobile-core-artifacts, trimmed to its retention.json. Its main is always
+  # one commit, so old artifacts don't pile up in its history.
+  artifacts:
+    needs: [prepare, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Check the deploy key
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DEPLOY_KEY: ${{ secrets.ARTIFACTS_DEPLOY_KEY }}
+        run: |
+          if [[ -z "$DEPLOY_KEY" ]]; then
+            echo "::error::The ARTIFACTS_DEPLOY_KEY secret is missing. See 'Releases' in README.md to set it up."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.prepare.outputs.sha }}
+          path: core
+
+      - uses: actions/checkout@v7
+        with:
+          repository: quran/mobile-core-artifacts
+          ssh-key: ${{ secrets.ARTIFACTS_DEPLOY_KEY }}
+          path: site
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: maven
+          path: ${{ runner.temp }}/maven
+
+      - name: Add the release and trim old versions
+        run: python3 core/scripts/maven_artifacts.py update --site site --published "$RUNNER_TEMP/maven"
+
+      - name: Push the Maven repository
+        working-directory: site
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --quiet --orphan published
+          git add -A
+          git commit --quiet -m "chore: publish mobile-core ${VERSION}"
+          git push --quiet --force origin published:main
+
+      # GitHub Pages deploys the push in a minute or two.
+      - name: Wait for GitHub Pages
+        run: |
+          set -euo pipefail
+          url="https://quran.github.io/mobile-core-artifacts/maven/com/quran/mobile-core/${VERSION}/mobile-core-${VERSION}.pom"
+          for _ in $(seq 1 60); do
+            if curl --fail --silent --output /dev/null "$url"; then
+              echo "Serving ${url}"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::${url} isn't served yet; check the pages-build-deployment run in quran/mobile-core-artifacts."
+          exit 1
+
+  # Optional: Maven Central gets every target, iOS klibs included, so this runs on a Mac. It uploads the
+  # deployment; release it in the Central Portal.
+  central:
+    if: inputs.publish_to_central
+    needs: [prepare, publish]
+    runs-on: macos-26
+    timeout-minutes: 60
+
+    steps:
+      - name: Check the Maven Central secrets
+        env:
+          USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          missing=()
+          [[ -n "$USERNAME" ]] || missing+=(MAVEN_CENTRAL_USERNAME)
+          [[ -n "$PASSWORD" ]] || missing+=(MAVEN_CENTRAL_PASSWORD)
+          [[ -n "$SIGNING_KEY" ]] || missing+=(SIGNING_KEY)
+          [[ -n "$SIGNING_KEY_PASSWORD" ]] || missing+=(SIGNING_KEY_PASSWORD)
+          if (( ${#missing[@]} )); then
+            echo "::error::Missing secrets: ${missing[*]}. See 'Releases' in README.md."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          ref: v${{ inputs.version }}
+
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_26.2.app"
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: "25"
+          distribution: "temurin"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Read Kotlin version
+        id: kotlin
+        run: echo "version=$(sed -n 's/^kotlin = "\(.*\)"$/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Kotlin/Native dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.konan/dependencies
+          key: konan-dependencies-${{ runner.os }}-${{ runner.arch }}-${{ steps.kotlin.outputs.version }}
+
+      # Signing doesn't work with the configuration cache.
+      - name: Upload to Maven Central
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: ./gradlew publishToMavenCentral --no-configuration-cache --stacktrace

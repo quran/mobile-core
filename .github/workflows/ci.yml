@@ -1,0 +1,145 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**/*.md"]
+  pull_request:
+    branches: [main]
+    paths-ignore: ["**/*.md"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its older runs; every main push runs to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  # Everything that needs no Apple toolchain runs on Linux.
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check KMP-NativeCoroutines matches on both sides
+        run: swift/scripts/check-native-coroutines.sh
+
+      - name: Test the Maven artifacts tool
+        run: python3 -m unittest discover -s scripts -p 'test_*.py'
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: "25"
+          distribution: "temurin"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Run tests
+        run: ./gradlew jvmTest testAndroidHostTest --stacktrace --continue
+
+      # The Release workflow publishes the Android/JVM artifacts from Linux; this keeps that working.
+      - name: Publish the Maven artifacts to a local folder
+        run: ./gradlew publishToGitHubPages -Pversion=0.0.0-ci -PgithubPagesMavenDir="$RUNNER_TEMP/maven" --stacktrace
+
+      - name: Test Summary
+        uses: test-summary/action@v2
+        with:
+          paths: "**/build/test-results/**/TEST-*.xml"
+        if: always()
+
+  # Decides whether the macOS job runs: a pull request that only touches Android/JVM-only code or docs skips it.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      apple: ${{ steps.diff.outputs.apple }}
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Find what changed
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT" != "pull_request" ]]; then
+            echo "apple=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          apple_files="$(
+            git diff --name-only "$BASE...$HEAD" |
+              grep -vE '(^|/)src/(androidMain|androidHostTest|androidUnitTest|jvmMain|jvmTest)/|^demo/android/|\.md$' ||
+              true
+          )"
+          if [[ -n "$apple_files" ]]; then
+            echo "Files that need the macOS job:"
+            echo "$apple_files"
+            echo "apple=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Only Android/JVM-only code or docs changed; skipping the macOS job."
+            echo "apple=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  # The only job that needs a Mac: Kotlin/Native links Apple binaries and the Swift package targets iOS.
+  apple:
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Kotlin/Native builds the framework with the selected Xcode, and the Swift tests run on it.
+      - name: Select Xcode
+        run: sudo xcode-select -s "/Applications/Xcode_26.2.app"
+
+      - name: Set up JDK
+        uses: actions/setup-java@v6
+        with:
+          java-version: "25"
+          distribution: "temurin"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Read Kotlin version
+        id: kotlin
+        run: echo "version=$(sed -n 's/^kotlin = "\(.*\)"$/\1/p' gradle/libs.versions.toml)" >> "$GITHUB_OUTPUT"
+
+      # Kotlin/Native downloads LLVM, libffi and lldb here on its first compile.
+      - name: Cache Kotlin/Native dependencies
+        uses: actions/cache@v6
+        with:
+          path: ~/.konan/dependencies
+          key: konan-dependencies-${{ runner.os }}-${{ runner.arch }}-${{ steps.kotlin.outputs.version }}
+
+      - name: Run Kotlin Apple tests
+        run: ./gradlew iosSimulatorArm64Test macosArm64Test --stacktrace --continue
+
+      - name: Build the simulator XCFramework
+        id: xcframework
+        run: echo "path=$(swift/scripts/build-xcframework.sh --simulator-only --stacktrace)" >> "$GITHUB_OUTPUT"
+
+      - name: Run Swift tests
+        env:
+          MOBILE_CORE_XCFRAMEWORK_PATH: ${{ steps.xcframework.outputs.path }}
+        run: swift/scripts/test.sh
+
+      - name: Test Summary
+        uses: test-summary/action@v2
+        with:
+          paths: "**/build/test-results/**/TEST-*.xml"
+        if: always()
