@@ -1,6 +1,6 @@
 import Foundation
-import MobileSync
-import MobileSyncTestSupport
+import MobileCore
+import MobileCoreTestSupport
 import XCTest
 
 final class CollectionErrorIntegrationTests: XCTestCase {

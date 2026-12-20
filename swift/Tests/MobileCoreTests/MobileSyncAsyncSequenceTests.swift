@@ -1,7 +1,7 @@
 import KMPNativeCoroutinesAsync
 import KMPNativeCoroutinesCore
 import XCTest
-@testable import MobileSync
+@testable import MobileCore
 
 final class MobileSyncAsyncSequenceTests: XCTestCase {
   func testForwardsValuesFromWrappedSequence() async throws {

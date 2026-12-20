@@ -14,7 +14,7 @@ dependencyResolutionManagement {
    }
 }
 
-rootProject.name = "quransync"
+rootProject.name = "mobile-core"
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 
 include(":persistence")

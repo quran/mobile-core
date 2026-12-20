@@ -2,14 +2,15 @@
 import Foundation
 import PackageDescription
 
-let packageName = "MobileSync"
+let packageName = "MobileCore"
 let binaryTargetName = "Shared"
-let shimTargetName = "MobileSync"
-let shimProductName = "MobileSync"
-let testSupportTargetName = "MobileSyncTestSupport"
+let shimTargetName = "MobileCore"
+let shimProductName = "MobileCore"
+let testSupportTargetName = "MobileCoreTestSupport"
 
-let localBinaryPath = ProcessInfo.processInfo.environment["MOBILE_SYNC_XCFRAMEWORK_PATH"]?
+let localBinaryPath = ProcessInfo.processInfo.environment["MOBILE_CORE_XCFRAMEWORK_PATH"]?
   .trimmingCharacters(in: .whitespacesAndNewlines)
+// The Release workflow sets these two in each release commit; between releases they name the last release.
 let remoteVersion = "0.1.67"
 let remoteChecksum = "99b5c4daa1f9e0871fafd777ea08792c23daa70d5331fb57b204a8769cee6f97"
 
@@ -23,7 +24,7 @@ let binaryTarget: Target = {
     return .binaryTarget(
       name: binaryTargetName,
       url:
-        "https://github.com/quran/mobile-sync/releases/download/v\(remoteVersion)/\(binaryTargetName)-\(remoteVersion).xcframework.zip",
+        "https://github.com/quran/mobile-core/releases/download/v\(remoteVersion)/\(binaryTargetName)-\(remoteVersion).xcframework.zip",
       checksum: remoteChecksum
     )
   }
@@ -59,7 +60,7 @@ let package = Package(
         .target(name: binaryTargetName),
         .product(name: "KMPNativeCoroutinesAsync", package: "KMP-NativeCoroutines"),
       ],
-      path: "Sources/\(shimTargetName)",
+      path: "swift/Sources/\(shimTargetName)",
       linkerSettings: [
         .linkedLibrary("sqlite3")
       ]
@@ -69,23 +70,25 @@ let package = Package(
       dependencies: [
         .target(name: shimTargetName)
       ],
-      path: "Sources/\(testSupportTargetName)"
+      path: "swift/Sources/\(testSupportTargetName)"
     ),
     .testTarget(
-      name: "MobileSyncTests",
+      name: "MobileCoreTests",
       dependencies: [
         .target(name: shimTargetName),
         .target(name: testSupportTargetName),
         .product(name: "KMPNativeCoroutinesAsync", package: "KMP-NativeCoroutines"),
         .product(name: "KMPNativeCoroutinesCore", package: "KMP-NativeCoroutines"),
-      ]
+      ],
+      path: "swift/Tests/MobileCoreTests"
     ),
     // Deleting the database stops the process-wide graph, so this runs in its own test process.
     .testTarget(
-      name: "MobileSyncDeleteDatabaseTests",
+      name: "MobileCoreDeleteDatabaseTests",
       dependencies: [
         .target(name: shimTargetName)
-      ]
+      ],
+      path: "swift/Tests/MobileCoreDeleteDatabaseTests"
     ),
   ]
 )

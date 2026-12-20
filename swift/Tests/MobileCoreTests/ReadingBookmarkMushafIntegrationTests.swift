@@ -1,6 +1,6 @@
 import Foundation
-import MobileSync
-import MobileSyncTestSupport
+import MobileCore
+import MobileCoreTestSupport
 import XCTest
 
 // Page reading bookmarks through the public API: MobileSync maps a page set in one mushaf into the one it's read in.

@@ -2,19 +2,19 @@ import Foundation
 import Shared
 import XCTest
 
-@testable import MobileSync
+@testable import MobileCore
 
 final class MobileSyncLoggingTests: XCTestCase {
   func testMapsEveryKotlinSeverityBothWays() {
     for kotlin in Shared.MobileSyncLogSeverity.entries {
-      let swift = MobileSync.MobileSyncLogSeverity(kotlin)
+      let swift = MobileCore.MobileSyncLogSeverity(kotlin)
       XCTAssertEqual("\(swift)", kotlin.name.lowercased())
       XCTAssertEqual(swift.kotlinSeverity, kotlin)
     }
   }
 
   func testMapsEveryLogDetailToKotlin() {
-    let swift: [MobileSync.MobileSyncLogDetail] = [.safe, .full]
+    let swift: [MobileCore.MobileSyncLogDetail] = [.safe, .full]
     XCTAssertEqual(swift.map(\.kotlinDetail), Shared.MobileSyncLogDetail.entries)
   }
 }

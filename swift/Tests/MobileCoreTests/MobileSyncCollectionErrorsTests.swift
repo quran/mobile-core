@@ -2,7 +2,7 @@ import Foundation
 import Shared
 import XCTest
 
-@testable import MobileSync
+@testable import MobileCore
 
 final class MobileSyncCollectionErrorsTests: XCTestCase {
   func testMapsReadOnlyCollection() {

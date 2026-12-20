@@ -116,11 +116,11 @@ kotlin {
 mavenPublishing {
     publishToMavenCentral()
     signAllPublications()
-    coordinates(group.toString(), "mobile-sync", version.toString())
+    coordinates(group.toString(), "mobile-core", version.toString())
 
     pom {
-        name = "Quran.com Mobile Sync"
-        description = "Top-level mobile sync artifact integrating auth, persistence, and the sync engine"
+        name = "Quran.com Mobile Core"
+        description = "Top-level mobile-core artifact integrating auth, persistence, logging, and the sync engine"
         inceptionYear = libs.versions.project.inception.year.get()
         url = libs.versions.project.url.get()
 

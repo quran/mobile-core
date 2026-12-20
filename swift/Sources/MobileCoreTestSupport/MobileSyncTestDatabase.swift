@@ -1,5 +1,5 @@
 import Foundation
-import MobileSync
+import MobileCore
 import XCTest
 
 /// The real MobileSync database for tests, in a file only this process uses.
@@ -55,7 +55,7 @@ private final class DatabaseDeleter: NSObject, XCTestObservation {
       do {
         try await graph.deleteDatabase()
       } catch {
-        print("Failed to delete the MobileSync test database: \(error)")
+        print("Failed to delete the MobileCore test database: \(error)")
       }
       deletion.isFinished = true
     }

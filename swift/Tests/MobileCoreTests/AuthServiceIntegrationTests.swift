@@ -1,6 +1,6 @@
 import Foundation
-import MobileSync
-import MobileSyncTestSupport
+import MobileCore
+import MobileCoreTestSupport
 import XCTest
 
 // Uses only the public API, so it also checks that a consumer needs nothing else.

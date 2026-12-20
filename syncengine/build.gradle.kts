@@ -8,7 +8,7 @@ plugins {
     alias(libs.plugins.vanniktech.maven.publish)
 }
 
-// The published persistence and mobile-sync artifacts depend on this engine.
+// The published persistence and mobile-core artifacts depend on this engine.
 // The iOS umbrella links it as an implementation dependency.
 kotlin {
     applyDefaultHierarchyTemplate()

@@ -1,6 +1,6 @@
 import Foundation
-import MobileSync
-import MobileSyncTestSupport
+import MobileCore
+import MobileCoreTestSupport
 import XCTest
 
 // Sync activity through the public API, with no one signed in, so no sync reaches a server.

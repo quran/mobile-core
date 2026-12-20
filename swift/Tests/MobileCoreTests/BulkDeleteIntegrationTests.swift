@@ -1,6 +1,6 @@
 import Foundation
-import MobileSync
-import MobileSyncTestSupport
+import MobileCore
+import MobileCoreTestSupport
 import XCTest
 
 // Deleting a highlight color or emptying a collection in one write, through the public API only.

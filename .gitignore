@@ -55,3 +55,7 @@ xcuserdata/
 
 # macOS
 .DS_Store
+
+# Swift Package Manager (Package.swift is at the repository root)
+/.swiftpm/
+/Package.resolved

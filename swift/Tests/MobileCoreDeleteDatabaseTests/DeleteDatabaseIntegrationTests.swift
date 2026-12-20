@@ -1,5 +1,5 @@
 import Foundation
-import MobileSync
+import MobileCore
 import XCTest
 
 final class DeleteDatabaseIntegrationTests: XCTestCase {

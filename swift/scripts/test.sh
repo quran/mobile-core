@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Builds and tests every target on an iPhone simulator, as CI and the Release Wrapper do.
+# Builds and tests every target of the MobileCore Swift package on an iPhone simulator, as CI and the Release
+# workflow do. Set MOBILE_CORE_XCFRAMEWORK_PATH to test against a local Shared.xcframework (see README.md).
 # Extra arguments go to xcodebuild.
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+# Package.swift is at the repository root.
+cd "$(dirname "$0")/../.."
 
 # Prefer an iPhone on the simulator runtime that matches the SDK (iOS-26-2 for Xcode 26.2), then any iPhone.
 sdk_runtime="iOS-$(xcrun --sdk iphonesimulator --show-sdk-version | tr . -)"
@@ -18,9 +20,9 @@ print((matching or [device for _, device in devices])[0]["udid"])' "$sdk_runtime
 echo "SDK runtime ${sdk_runtime}; simulator ${simulator_id}:"
 xcrun simctl list devices available | grep "${simulator_id}" || true
 
-# The product schemes have no test action; MobileSync-Package builds and tests every target.
+# The product schemes have no test action; MobileCore-Package builds and tests every target.
 xcrun xcodebuild \
-  -scheme MobileSync-Package \
+  -scheme MobileCore-Package \
   -sdk iphonesimulator \
   -destination "platform=iOS Simulator,id=${simulator_id}" \
   COMPILER_INDEX_STORE_ENABLE=NO \
