@@ -145,8 +145,11 @@ def check(name: str, pages: list, page_count: int) -> None:
         sys.exit(f"{name}: {len(pages)} pages, expected {page_count}")
     if pages[0][0] != 1 or pages[-1][1] != VERSES:
         sys.exit(f"{name}: does not cover verses 1 to {VERSES}")
+    for first, last in pages:
+        if first > last:
+            sys.exit(f"{name}: page {first}-{last} has first verse after last verse")
     for (first, last), (next_first, _) in zip(pages, pages[1:]):
-        if first > last or next_first not in (last, last + 1):
+        if next_first not in (last, last + 1):
             sys.exit(f"{name}: pages {first}-{last} and {next_first} are not contiguous")
 
 
