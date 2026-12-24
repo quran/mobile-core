@@ -16,6 +16,7 @@ Before 0.2.0 it was quran/mobile-sync-spm (products `MobileSync` and `MobileSync
   graph and opens the database; it hands out `MobileSyncDataService` and `MobileSyncAuthService`.
   `MobileSyncLogging` routes logs. The rest are Swift value types and errors. The types keep their `MobileSync`
   names for now.
+  `MushafGlyphPages` reads and lays out pages drawn with glyph fonts, wrapping `:mushaf`.
 - `swift/Sources/MobileCoreTestSupport` (product `MobileCoreTestSupport`): `MobileSyncTestDatabase.shared`, the
   real database in a per-process file that is deleted when the test bundle finishes. It imports XCTest, so
   only test targets may link it.

@@ -1,0 +1,4 @@
+package = com.quran.shared.mushaf.sqlite3
+headers = sqlite3.h
+headerFilter = sqlite3.h
+linkerOpts = -lsqlite3

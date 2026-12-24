@@ -21,6 +21,7 @@ kotlin {
             export(projects.syncPipelines)
             export(projects.auth)
             export(projects.logging)
+            export(projects.mushaf)
             export(projects.demo.common)
 
             binaryOption("bundleId", "com.quran.sync.$xcfName")
@@ -34,6 +35,7 @@ kotlin {
             api(projects.syncPipelines)
             api(projects.auth)
             api(projects.logging)
+            api(projects.mushaf)
             api(projects.demo.common)
         }
     }
