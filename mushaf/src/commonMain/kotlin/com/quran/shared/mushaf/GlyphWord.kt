@@ -22,14 +22,29 @@ data class GlyphWord(
 internal sealed interface GlyphLine {
     val number: Int
 
-    data class Text(override val number: Int, val words: List<GlyphWord>) : GlyphLine
+    /** The line's width as a share of a full line's, where the database gives it. */
+    val width: Double
 
-    /** @property glyphs The characters the ornaments font draws as the sura's name. */
-    data class SuraHeader(override val number: Int, val sura: Int, val glyphs: String) : GlyphLine
+    data class Text(
+        override val number: Int,
+        val words: List<GlyphWord>,
+        override val width: Double = 1.0
+    ) : GlyphLine
+
+    /** @property glyphs The characters the ornaments font draws as the sura's name. Empty when a picture shows it. */
+    data class SuraHeader(override val number: Int, val sura: Int, val glyphs: String) : GlyphLine {
+        override val width get() = 1.0
+    }
 
     /**
      * @property glyphs The characters the ornaments font draws as the bismillah.
      * @property text The bismillah in Uthmani script, for screen readers.
      */
-    data class Bismillah(override val number: Int, val sura: Int, val glyphs: String, val text: String) : GlyphLine
+    data class Bismillah(
+        override val number: Int,
+        val sura: Int,
+        val glyphs: String,
+        val text: String,
+        override val width: Double = 1.0
+    ) : GlyphLine
 }

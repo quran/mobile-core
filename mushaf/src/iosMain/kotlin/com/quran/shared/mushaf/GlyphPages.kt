@@ -7,15 +7,18 @@ package com.quran.shared.mushaf
  *
  * @param databasePath A database with the tables [GlyphPageReader] describes.
  * @param fontsDirectory Where its page fonts are, as `p<page>.woff2`, and `ornaments.ttf`, which draws sura headers
- * and bismillahs.
+ * and bismillahs. A mushaf set in one text font has only that, as `text.woff2`.
  */
 class GlyphPages(databasePath: String, private val fontsDirectory: String) {
     private val database = SQLiteGlyphDatabase(databasePath)
 
     private val loader = GlyphPageLoader(
         reader = GlyphPageReader(database),
-        fontPath = { page -> "$fontsDirectory/p$page.woff2" },
-        ornamentsFontPath = "$fontsDirectory/ornaments.ttf",
+        paths = GlyphFontPaths(
+            page = { page -> "$fontsDirectory/p$page.woff2" },
+            text = "$fontsDirectory/text.woff2",
+            ornaments = "$fontsDirectory/ornaments.ttf"
+        ),
         openFont = ::CoreTextGlyphFont
     )
 

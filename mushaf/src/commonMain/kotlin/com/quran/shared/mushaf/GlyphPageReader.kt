@@ -8,8 +8,10 @@ package com.quran.shared.mushaf
  *   breaks across lines has a row for its part on each.
  * - `lines(page, line, type, sura, glyph, text)`: `type` is 0 for a line of words, 1 for a sura header and 2 for a
  *   bismillah. For the last two, `sura` is the sura they open and `glyph` holds the characters the ornaments font draws.
- *   `text` is the bismillah in Unicode.
- * - `properties(property, value)`: `font`, the name of its set of page fonts, `lines_per_page`, and `header_frame`, which
+ *   `text` is the bismillah in Unicode. A header the app has a picture of has an empty `glyph`.
+ * - `line_widths(page, line, width)`: the lines the mushaf prints narrower than its full ones, in thousandths of theirs.
+ *   Only a mushaf set in a text font has this table; page fonts already have the print's widths.
+ * - `properties(property, value)`: `font`, the name of its fonts, `lines_per_page`, and `header_frame`, which
  *   is missing when the app draws the frames of sura headers.
  */
 internal class GlyphPageReader(private val database: GlyphDatabase) {
@@ -19,9 +21,9 @@ internal class GlyphPageReader(private val database: GlyphDatabase) {
     }
 
     /** How the database's fonts lay out. */
-    val metrics: GlyphFontMetrics by lazy {
+    val metrics: PageFontMetrics by lazy {
         val font = property("font") ?: throw GlyphPageException("The glyph database doesn't name its fonts")
-        GlyphFontMetrics.named(font) ?: throw GlyphPageException("The glyph database has unknown fonts: $font")
+        PageFontMetrics.named(font) ?: throw GlyphPageException("The glyph database has unknown fonts: $font")
     }
 
     /** The characters the ornaments font draws as the frame of a sura's header, or null when the app draws it. */
@@ -35,15 +37,17 @@ internal class GlyphPageReader(private val database: GlyphDatabase) {
 
     fun lines(page: Int): List<GlyphLine> {
         val words = words(page).groupBy({ it.line }, { it.word })
+        val widths = widths(page)
         val lines = database.query(
             "SELECT line, type, sura, glyph, text FROM lines WHERE page = ? ORDER BY line",
             page.toLong()
         ) { row ->
             val number = row.requireInt(0)
+            val width = widths[number] ?: 1.0
             when (row.int(1)) {
                 SURA_HEADER -> GlyphLine.SuraHeader(number, row.requireInt(2), row.string(3))
-                BISMILLAH -> GlyphLine.Bismillah(number, row.requireInt(2), row.string(3), row.string(4))
-                else -> GlyphLine.Text(number, words[number].orEmpty())
+                BISMILLAH -> GlyphLine.Bismillah(number, row.requireInt(2), row.string(3), row.string(4), width)
+                else -> GlyphLine.Text(number, words[number].orEmpty(), width)
             }
         }
         if (lines.isEmpty()) {
@@ -54,6 +58,15 @@ internal class GlyphPageReader(private val database: GlyphDatabase) {
 
     private fun property(name: String): String? =
         database.query("SELECT value FROM properties WHERE property = '$name'") { it.string(0) }.singleOrNull()
+
+    private fun widths(page: Int): Map<Int, Double> {
+        if (metrics !is TextFontMetrics) {
+            return emptyMap()
+        }
+        return database.query("SELECT line, width FROM line_widths WHERE page = ?", page.toLong()) { row ->
+            row.requireInt(0) to row.requireInt(1) / 1000.0
+        }.toMap()
+    }
 
     private class LocatedWord(val line: Int, val word: GlyphWord)
 

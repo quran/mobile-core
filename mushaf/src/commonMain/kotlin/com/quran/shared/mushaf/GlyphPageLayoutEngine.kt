@@ -1,5 +1,18 @@
 package com.quran.shared.mushaf
 
+/** Lays out a measured page in any size. */
+internal interface PageLayoutEngine {
+    fun layout(width: Double, height: Double): GlyphPageLayout
+
+    /** Lays the page out across the whole width, as tall as a full page needs, for a page that scrolls. */
+    fun scrollingLayout(width: Double): GlyphPageLayout
+}
+
+internal fun isPageSize(width: Double, height: Double) = listOf(width, height).all { it > 0 && it.isFinite() }
+
+internal fun emptyPageLayout(width: Double, height: Double) =
+    GlyphPageLayout(width, height, 0.0, 0.0, 0.0, emptyList(), emptyList(), emptyList())
+
 /** A word with its size in ems. */
 internal data class MeasuredWord(val word: GlyphWord, val extent: GlyphExtent)
 
@@ -30,7 +43,7 @@ internal class GlyphPageLayoutEngine(
     private val headerFrame: MeasuredOrnament?,
     private val linesPerPage: Int,
     private val metrics: GlyphFontMetrics
-) {
+) : PageLayoutEngine {
     /** The page's longest line, since each page font has its own scale. */
     private val fullLineWidth: Double
 
@@ -49,11 +62,11 @@ internal class GlyphPageLayoutEngine(
         margin = maxOf(metrics.lineMargin, (left + right) / 2)
     }
 
-    fun layout(width: Double, height: Double): GlyphPageLayout {
+    override fun layout(width: Double, height: Double): GlyphPageLayout {
         val firstLine = lines.firstOrNull()?.line?.number
         val lastLine = lines.lastOrNull()?.line?.number
-        if (firstLine == null || lastLine == null || !isSize(width) || !isSize(height)) {
-            return GlyphPageLayout(width, height, 0.0, 0.0, 0.0, emptyList(), emptyList(), emptyList())
+        if (firstLine == null || lastLine == null || !isPageSize(width, height)) {
+            return emptyPageLayout(width, height)
         }
 
         val margins = metrics.topMargin + metrics.bottomMargin
@@ -103,10 +116,7 @@ internal class GlyphPageLayoutEngine(
         )
     }
 
-    /** Lays the page out across the whole width, as tall as a page of [linesPerPage] lines, for a page that scrolls. */
-    fun scrollingLayout(width: Double): GlyphPageLayout = layout(width, width * metrics.scrollingHeightRatio)
-
-    private fun isSize(length: Double) = length > 0 && length.isFinite()
+    override fun scrollingLayout(width: Double): GlyphPageLayout = layout(width, width * metrics.scrollingHeightRatio)
 
     private fun isFull(line: MeasuredLine): Boolean =
         !isDecorated && line.words.isNotEmpty() && line.width >= fullLineWidth * metrics.shortLineRatio

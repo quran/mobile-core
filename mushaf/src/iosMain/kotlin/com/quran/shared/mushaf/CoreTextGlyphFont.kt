@@ -53,6 +53,7 @@ import platform.CoreText.CTRunGetGlyphs
 import platform.CoreText.CTRunGetPositions
 import platform.CoreText.CTRunRef
 import platform.CoreText.kCTFontAttributeName
+import platform.CoreText.kCTWritingDirectionAttributeName
 import platform.Foundation.CFBridgingRetain
 import platform.Foundation.NSData
 import platform.Foundation.NSString
@@ -82,7 +83,7 @@ internal class CoreTextGlyphFont(path: String) : GlyphFont {
     override fun inkBox(glyphs: String): InkBox {
         // CoreText would draw the characters it lacks with another font, as something else.
         if (!hasGlyphs(glyphs)) {
-            throw GlyphPageException("The ornaments font lacks glyphs")
+            throw GlyphPageException("The font lacks glyphs")
         }
         return withLine(glyphs) { line ->
             val ink = inkBox(line) ?: throw GlyphPageException("The ornaments font has empty glyphs")
@@ -110,11 +111,15 @@ internal class CoreTextGlyphFont(path: String) : GlyphFont {
         val string = CFBridgingRetain(glyphs as NSString)
         val attributes = CFDictionaryCreateMutable(null, 1, kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
         CFDictionarySetValue(attributes, kCTFontAttributeName, font)
+        val direction = CFBridgingRetain(listOf(RIGHT_TO_LEFT_OVERRIDE))
+        if (glyphs.any { it in ARABIC }) {
+            CFDictionarySetValue(attributes, kCTWritingDirectionAttributeName, direction)
+        }
         val attributed = CFAttributedStringCreate(null, string?.reinterpret(), attributes)
         try {
             return checkNotNull(CTLineCreateWithAttributedString(attributed))
         } finally {
-            listOf(string, attributes, attributed).forEach { if (it != null) CFRelease(it) }
+            listOf(string, attributes, direction, attributed).forEach { if (it != null) CFRelease(it) }
         }
     }
 
@@ -158,6 +163,15 @@ internal class CoreTextGlyphFont(path: String) : GlyphFont {
     private companion object {
         /** Large, because CoreText rounds advances at small sizes. */
         const val MEASURING_SIZE = 100.0
+
+        /**
+         * The characters of text, not of the glyph codes of the other fonts. A text font draws some of its marks and rings with
+         * private characters. Those run from the left by themselves, which splits a word and moves its marks off its letters.
+         */
+        val ARABIC = '\u0600'..'\u06FF'
+
+        /** `kCTWritingDirectionOverride` with `NSWritingDirectionRightToLeft`. */
+        const val RIGHT_TO_LEFT_OVERRIDE = 3
 
         fun loadFont(path: String): CTFontRef {
             val data = NSData.dataWithContentsOfFile(path) ?: throw GlyphPageException("No page font at $path")

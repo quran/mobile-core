@@ -17,7 +17,6 @@ package com.quran.shared.mushaf
  * needs more, so every page's words are the same size.
  * @property bottomMargin Room a page leaves below its last line. It's more than tails need, as in the mushaf, so controls
  * over the page's foot leave the last line's marks in view.
- * @property printsHeaderFrame Whether the ornaments font draws the frame of a sura's header. When it doesn't, the app does.
  * @property headerNameScale How large a sura's name is in its header, as a share of the size of the header's frame, or of
  * the page's words when the app draws the frame.
  * @property headerNameOffset How far the name's baseline sits below the middle of the frame, in ems of the name.
@@ -37,12 +36,12 @@ internal data class GlyphFontMetrics(
     val topMargin: Double,
     val bottomMargin: Double,
     val maximumGap: Double,
-    val printsHeaderFrame: Boolean,
+    override val printsHeaderFrame: Boolean,
     val headerNameScale: Double,
     val headerNameOffset: Double,
     val bismillahScale: Double,
     val bismillahOffset: Double
-) {
+) : PageFontMetrics {
     companion object {
         /** QCF V1, the Madani 1405 mushaf. Measured over its 604 page fonts. */
         val qcfV1 = GlyphFontMetrics(

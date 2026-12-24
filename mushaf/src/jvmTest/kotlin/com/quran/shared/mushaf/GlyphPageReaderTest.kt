@@ -54,6 +54,18 @@ class GlyphPageReaderTest {
     }
 
     @Test
+    fun `it reads the lines a text font's mushaf prints narrower`() {
+        run("CREATE TABLE line_widths (page INTEGER, line INTEGER, width INTEGER)")
+        run("INSERT INTO line_widths VALUES (3, 5, 419), (3, 7, 692), (4, 6, 500)")
+        run("INSERT INTO lines VALUES (3, 4, 1, 2, NULL, NULL), (3, 5, 2, 2, 'b', 'bismillah'), (3, 6, 0, NULL, NULL, NULL), (3, 7, 0, NULL, NULL, NULL)")
+        run("INSERT INTO properties VALUES ('font', 'indopak_nastaleeq')")
+
+        assertEquals(listOf(1.0, 0.419, 1.0, 0.692), reader.lines(3).map { it.width })
+        assertEquals(null, reader.headerFrame)
+        assertEquals(TextFontMetrics.indopakNastaleeq, reader.metrics)
+    }
+
+    @Test
     fun `it fails on what the database lacks`() {
         run("INSERT INTO lines VALUES (2, 1, 1, NULL, NULL, NULL)")
         assertFailsWith<GlyphPageException> { reader.linesPerPage }

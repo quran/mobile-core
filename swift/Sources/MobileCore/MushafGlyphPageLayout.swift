@@ -21,15 +21,22 @@ public struct MushafGlyphPageLayout: Hashable, Sendable {
   /// How to draw glyphs.
   public struct Style: Hashable, Sendable {
     public let fontSize: CGFloat
+    /// How much wider or narrower than the font to draw them, from their left end.
+    public let horizontalScale: CGFloat
+    /// The width of a line to draw around them in their own color, half of it outside them, before scaling them. 0 for
+    /// none.
+    public let strokeWidth: CGFloat
   }
 
   public struct Word: Hashable, Sendable {
     public let word: MushafGlyphWord
     /// The printed line it's on, from 1.
     public let line: Int
-    /// The word's advance across the full height of its line, to highlight it and to find it from a touch.
+    /// The word and the room its marks need, across the full height of its line, to highlight it and to find it from a
+    /// touch.
     public let frame: CGRect
-    /// What draws it with the page's font.
+    /// What draws it with the page's font, from the right: its letters, and any pause marks after them, which a text font
+    /// gives room of their own.
     public let glyphs: [Glyphs]
   }
 
@@ -47,7 +54,7 @@ public struct MushafGlyphPageLayout: Hashable, Sendable {
   public struct SuraHeader: Hashable, Sendable {
     public let sura: Int
     public let frame: CGRect
-    /// The printed frame, unless the app draws it, and the sura's name in it.
+    /// The printed frame, unless the app draws it, and the sura's name in it. Empty when the app draws the whole header.
     public let ornaments: [Glyphs]
   }
 
@@ -57,7 +64,7 @@ public struct MushafGlyphPageLayout: Hashable, Sendable {
     public let frame: CGRect
     /// The bismillah in Uthmani script, for VoiceOver.
     public let text: String
-    /// What draws it.
+    /// What draws it, from the right.
     public let ornaments: [Glyphs]
   }
 
@@ -100,6 +107,8 @@ extension MushafGlyphPageLayout.Glyphs {
 extension MushafGlyphPageLayout.Style {
   fileprivate init(_ style: GlyphStyle) {
     fontSize = style.fontSize
+    horizontalScale = style.horizontalScale
+    strokeWidth = style.strokeWidth
   }
 }
 
