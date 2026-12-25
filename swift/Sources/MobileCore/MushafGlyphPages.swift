@@ -11,7 +11,7 @@ public actor MushafGlyphPages {
 
   /// - Parameters:
   ///   - databaseURL: The glyph database.
-  ///   - fontsURL: The directory of its page fonts and `ornaments.ttf`.
+  ///   - fontsURL: The directory of its page fonts and `ornaments.ttf`, or of the `text.woff2` that draws every page.
   public init(databaseURL: URL, fontsURL: URL) {
     pages = GlyphPages(databasePath: databaseURL.path, fontsDirectory: fontsURL.path)
   }

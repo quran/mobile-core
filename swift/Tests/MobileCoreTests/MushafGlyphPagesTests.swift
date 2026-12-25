@@ -73,6 +73,65 @@ final class MushafGlyphPagesTests: XCTestCase {
     XCTAssertEqual(header.frame.width, layout.textColumn.upperBound - layout.textColumn.lowerBound, accuracy: 0.01)
   }
 
+  func testAMushafInOneTextFontNeedsNoOtherFont() async throws {
+    try makeDatabase(suraName: "", properties: "('font', 'indopak_nastaleeq'), ('lines_per_page', '15')")
+    try execute(
+      """
+      CREATE TABLE line_widths (page INTEGER, line INTEGER, width INTEGER);
+      INSERT INTO line_widths VALUES (5, 3, 250);
+      INSERT INTO lines VALUES (5, 4, 2, 5, 'bismillah\u{6DD}', 'bismillah');
+      """)
+    let text = directory.appendingPathComponent("text.woff2")
+    try FileManager.default.moveItem(at: directory.appendingPathComponent("p5.woff2"), to: text)
+    try FileManager.default.removeItem(at: directory.appendingPathComponent("ornaments.ttf"))
+
+    let page = try await makePages().page(5)
+
+    XCTAssertEqual(page.fontURL, text)
+    XCTAssertEqual(page.ornamentsFontURL, text)
+    let layout = page.layout(in: CGSize(width: 390, height: 700))
+    XCTAssertEqual(layout.words.map { $0.glyphs.map(\.characters) }, [["mmmmmmmmmm"], ["nnnnnnnnnn"], ["mmm"]])
+    XCTAssertEqual(layout.words[1].frame.minX, layout.textColumn.lowerBound, accuracy: 0.01)
+    XCTAssertGreaterThan(layout.words[0].glyphs[0].style.strokeWidth, 0)
+    XCTAssertEqual(layout.words[2].glyphs[0].style.horizontalScale, 1)
+    XCTAssertEqual(layout.words[2].frame.midX, 195, accuracy: 0.01)
+    XCTAssertTrue(try XCTUnwrap(layout.suraHeaders.first).ornaments.isEmpty)
+    let bismillah = try XCTUnwrap(layout.bismillahs.first)
+    XCTAssertEqual(bismillah.ornaments.map(\.characters), ["bismillah", "\u{6DD}"])
+    XCTAssertGreaterThan(bismillah.ornaments[0].origin.x, bismillah.ornaments[1].origin.x)
+    XCTAssertEqual(page.scrollingLayout(width: 1342).size.height, 15 * 148, accuracy: 0.01)
+  }
+
+  func testMarksOfATextFontRunFromTheRightAndHaveRoom() async throws {
+    // Marks that start with a wide "m" and end with a narrow ".", with and without an Arabic mark among them.
+    try makeDatabase(
+      firstWord: "nn \u{6D6}m.", suraName: "", hasHeader: false,
+      properties: "('font', 'indopak_nastaleeq'), ('lines_per_page', '15')")
+    try execute(
+      """
+      CREATE TABLE line_widths (page INTEGER, line INTEGER, width INTEGER);
+      UPDATE words SET glyph = 'nn m.' WHERE word = 2;
+      """)
+    let text = directory.appendingPathComponent("text.woff2")
+    try FileManager.default.moveItem(at: directory.appendingPathComponent("p5.woff2"), to: text)
+    let font = CTFontCreateWithName("Courier" as CFString, 1, nil)
+    func ink(_ character: String) throws -> CGRect {
+      var glyph = CGGlyph()
+      XCTAssertTrue(CTFontGetGlyphsForCharacters(font, Array(character.utf16), &glyph, 1))
+      return try XCTUnwrap(CTFontCreatePathForGlyph(font, glyph, nil)).boundingBoxOfPath
+    }
+
+    let words = try await makePages().page(5).layout(in: CGSize(width: 390, height: 700)).words
+
+    for (word, first) in [(words[0], "."), (words[1], " ")] {
+      let marks = word.glyphs[1]
+      let em = marks.style.fontSize * marks.style.horizontalScale
+      // From the right the "." is the leftmost, and from the left the space is, which has no ink.
+      let start = first == "." ? try ink(".").minX : try 0.6 + ink("m").minX
+      XCTAssertEqual((marks.origin.x - word.frame.minX) / em, 0.02 - start, accuracy: 0.01, first)
+    }
+  }
+
   func testCharactersTheFontLacksAreMeasuredWithTheFontThatDrawsThem() async throws {
     // Courier lacks the blank Braille pattern, whose glyph number in Apple Symbols is one with ink in Courier.
     try makeDatabase(firstWord: "mmmmmmmmm\u{2800}")
