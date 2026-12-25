@@ -110,7 +110,9 @@ jobs:
         uses: actions/setup-java@v6
         with:
           java-version: "25"
-          distribution: "temurin"
+          # Temurin is downloaded from Adoptium's API on every run here: setup-java looks for the image's copy under
+          # aarch64, but it is under arm64.
+          distribution: "corretto"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
