@@ -69,6 +69,7 @@ flowchart LR
 | `:demo:android` | Android sample app (Compose) |
 | `:demo:common` | Shared demo helpers/models |
 | `:mutations-definitions` | Shared helpers: the server's text rules (`ServerText`) and the DI scope (`AppScope`) |
+| `:mushaf` | Lays out Quran pages drawn with glyph fonts, from a glyph database and page fonts the app ships |
 | `:logging` | Routes logs, including HTTP calls, to a host app's logger (`MobileSyncLogging`) |
 
 ## Requirements
