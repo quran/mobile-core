@@ -10,13 +10,15 @@ import org.publicvalue.multiplatform.oidc.preferences.setResponseUri
 import platform.AuthenticationServices.ASPresentationAnchor
 import platform.AuthenticationServices.ASWebAuthenticationPresentationContextProvidingProtocol
 import platform.AuthenticationServices.ASWebAuthenticationSession
+import platform.AuthenticationServices.ASWebAuthenticationSessionErrorCodeCanceledLogin
+import platform.AuthenticationServices.ASWebAuthenticationSessionErrorDomain
+import platform.Foundation.NSError
 import platform.Foundation.NSURL
 import platform.UIKit.UIApplication
 import platform.UIKit.UISceneActivationStateForegroundActive
 import platform.UIKit.UIWindow
 import platform.UIKit.UIWindowScene
 import platform.darwin.NSObject
-import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 private class RetainedSession(
@@ -51,9 +53,11 @@ internal suspend fun startWebAuthenticationSession(
             val session = ASWebAuthenticationSession(
                 uRL = url,
                 callbackURLScheme = Url(redirectUrl).protocol.name,
-                completionHandler = { callbackUrl, _ ->
+                completionHandler = { callbackUrl, error ->
                     // May be called more than once (kalinjul/kotlin-multiplatform-oidc#89).
-                    if (continuation.isActive) continuation.resume(callbackUrl)
+                    if (continuation.isActive) {
+                        continuation.resumeWith(runCatching { callbackUrlOrThrow(callbackUrl, error) })
+                    }
                 },
             )
             val presentationContextProvider = KeyWindowPresentationContextProvider()
@@ -69,6 +73,21 @@ internal suspend fun startWebAuthenticationSession(
     } ?: return false
     preferences.setResponseUri(Url(responseUrl.toString()))
     return true
+}
+
+/** Returns null when the user closed the sheet, and throws when the session ended any other way without a redirect. */
+internal fun callbackUrlOrThrow(callbackUrl: NSURL?, error: NSError?): NSURL? {
+    if (callbackUrl != null) return callbackUrl
+    if (
+        error?.domain == ASWebAuthenticationSessionErrorDomain &&
+        error?.code == ASWebAuthenticationSessionErrorCodeCanceledLogin
+    ) {
+        return null
+    }
+    // Only the domain and code: the error's description can quote a URL.
+    throw OpenIdConnectException.AuthenticationFailure(
+        "ASWebAuthenticationSession failed: ${error?.domain} ${error?.code}"
+    )
 }
 
 /** Presents over the app's key window rather than a new, empty one. */
