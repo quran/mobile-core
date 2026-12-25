@@ -24,6 +24,7 @@ whose docs are in [swift/README.md](swift/README.md). Before 0.2.0 this reposito
 - [Run the Demos](#run-the-demos)
 - [Build, Test, and Release Commands](#build-test-and-release-commands)
 - [Related Repositories](#related-repositories)
+- [License](#license)
 
 ## Architecture
 
@@ -622,3 +623,8 @@ Publish the Maven artifacts to a local folder to inspect them:
 - [mobile-core-artifacts](https://github.com/quran/mobile-core-artifacts): the Maven repository the Android apps use
 - [quran_android](https://github.com/quran/quran_android)
 - [quran-ios](https://github.com/quran/quran-ios)
+
+## License
+
+mobile-core is available under the [Apache License 2.0](LICENSE). Releases up to and including 0.2.0 were
+published under the GNU General Public License v3.0.
