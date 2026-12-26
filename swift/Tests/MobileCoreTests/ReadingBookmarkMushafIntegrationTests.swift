@@ -78,16 +78,6 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
     XCTAssertEqual(bookmarks, MobileSyncReadingBookmarks([], mushaf: .madani1440), "Nothing was saved")
   }
 
-  func testPageTooLargeForMobileSyncThrowsInvalidArgument() async throws {
-    do {
-      _ = try await database.quranDataService.setPageReadingBookmark(slot: .teal, page: .max, mushaf: .madani1440)
-      XCTFail("Expected page Int.max to throw")
-    } catch MobileSyncDataError.invalidArgument {}
-
-    let bookmarks = try await readingBookmarks(in: .madani1440)
-    XCTAssertEqual(bookmarks, MobileSyncReadingBookmarks([], mushaf: .madani1440))
-  }
-
   func testRenameReturnsThePageInTheGivenMushaf() async throws {
     _ = try await database.quranDataService.setPageReadingBookmark(
       slot: .orange, page: 537, mushaf: .indopak15Lines, timestamp: date(100))

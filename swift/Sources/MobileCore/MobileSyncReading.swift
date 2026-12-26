@@ -65,14 +65,14 @@ public struct MobileSyncReadingBookmarks: Hashable, Sendable {
   public func suggested(pages: [Int], lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
     Self.known(
       bookmarks.suggested(
-        pages: pages.map { KotlinInt(int: Int32(clamping: $0)) }, lastUsed: lastUsed?.kotlinSlot))
+        pages: pages.map { KotlinInt(int: Int32($0)) }, lastUsed: lastUsed?.kotlinSlot))
   }
 
   /// The bookmark a button on an ayah acts on, chosen as for pages.
   public func suggested(sura: Int, ayah: Int, lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
     Self.known(
       bookmarks.suggested(
-        ayah: ReadingBookmarkPlaceAyah(sura: Int32(clamping: sura), ayah: Int32(clamping: ayah)),
+        ayah: ReadingBookmarkPlaceAyah(sura: Int32(sura), ayah: Int32(ayah)),
         lastUsed: lastUsed?.kotlinSlot))
   }
 
@@ -156,13 +156,12 @@ extension MobileSyncReadingBookmarkPlace {
     }
   }
 
-  /// Clamps a number too large for MobileSync.
   var kotlinPlace: any ReadingBookmarkPlace {
     switch self {
     case .ayah(let sura, let ayah):
-      ReadingBookmarkPlaceAyah(sura: Int32(clamping: sura), ayah: Int32(clamping: ayah))
+      ReadingBookmarkPlaceAyah(sura: Int32(sura), ayah: Int32(ayah))
     case .page(let page, let mushaf):
-      ReadingBookmarkPlacePage(page: Int32(clamping: page), mushaf: mushaf.kotlinMushaf)
+      ReadingBookmarkPlacePage(page: Int32(page), mushaf: mushaf.kotlinMushaf)
     }
   }
 }
