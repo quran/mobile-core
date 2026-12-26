@@ -388,4 +388,46 @@ class ReadingBookmarkScenariosTest {
         assertEquals("Khatmah", phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single().name)
         assertConverged(ALICE, phone, tablet)
     }
+
+    @Test
+    fun `RB-20 a delete during an in-flight sync isn't lost`() = syncScenario {
+        val (phone) = signedIn("phone")
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10), at(0))
+        syncUntilQuiescent(phone)
+        web(ALICE).setAyahReadingBookmark(1, 36, 1, times = ClientTimes(T0 + 1_000, T0 + 1_000))
+        // Something to push, so the run has a POST to hold after its GET.
+        phone.data.addNote("Pushed while the slot is deleted", 1, 1, 1, 7)
+        val gate = server.faults.blockPost { it.carries("NOTE") }
+
+        assertSucceeded(phone.syncWhileHeld(gate) { phone.data.deleteReadingBookmark(ReadingBookmarkSlot.TEAL, at(2_000)) })
+        syncUntilQuiescent(phone)
+
+        val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
+        assertEquals(false to null, slot.isPlaced to slot.name)
+        assertEquals(ReadingBookmarkSlot.entries.toSet(), phone.data.readingBookmarks(Mushaf.MADANI_1440).first().slotsToAdd.toSet())
+        assertConverged(ALICE, phone)
+    }
+
+    /** What Undo does right after a delete. */
+    @Test
+    fun `RB-21 a bookmark added back while its delete is being sent isn't lost`() = syncScenario {
+        val (phone) = signedIn("phone")
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10), at(0))
+        syncUntilQuiescent(phone)
+        phone.data.deleteReadingBookmark(ReadingBookmarkSlot.TEAL, at(1_000))
+        val gate = server.faults.blockPost { it.carries("READING_BOOKMARK") }
+
+        assertSucceeded(
+            phone.syncWhileHeld(gate) {
+                phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10), at(2_000))
+            }
+        )
+        syncUntilQuiescent(phone)
+
+        val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
+        assertEquals(Triple("Khatmah", 18, 10), Triple(slot.name, slot.key, slot.verse))
+        val onPhone = assertIs<AyahReadingBookmark>(phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
+        assertEquals(Triple("Khatmah", 18, 10), Triple(onPhone.name, onPhone.sura, onPhone.ayah))
+        assertConverged(ALICE, phone)
+    }
 }
