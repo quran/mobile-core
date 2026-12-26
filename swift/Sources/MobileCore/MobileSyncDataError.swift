@@ -40,7 +40,7 @@ public enum MobileSyncDataError: Error {
   }
 }
 
-/// Adding a reading bookmark to a slot that already has a name or a place, such as one a sync just filled.
+/// Adding a reading bookmark to a slot that already has a name or a place.
 public struct MobileSyncReadingBookmarkInUseError: Error, Equatable, Sendable {
   public let slot: MobileSyncReadingBookmarkSlot
 }

@@ -122,10 +122,7 @@ class ReadingBookmarksRepositoryImpl(
     }
 }
 
-/**
- * Whether the slot has a name, or a place some mushaf here shows. A location none does (a surah or juz set on the web)
- * reads as an empty slot in the app, which offers it for a new bookmark, so it isn't in use.
- */
+/** A location no mushaf here shows (a surah or juz set on the web) isn't in use: the app offers its slot as empty. */
 private val Reading_bookmark.isInUse: Boolean
     get() = name != null || Mushaf.entries.any { toReadingBookmark(it) !is EmptyReadingBookmark }
 

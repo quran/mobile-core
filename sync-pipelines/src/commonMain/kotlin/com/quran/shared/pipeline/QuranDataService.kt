@@ -728,8 +728,7 @@ class QuranDataService internal constructor(
         }
 
     /**
-     * Adds a bookmark: gives [slot], one of [ReadingBookmarks.slotsToAdd], a [name] and a [place], or no place yet, in
-     * one write. A page is returned in its own mushaf.
+     * Gives [slot], one of [ReadingBookmarks.slotsToAdd], a [name] and a [place], or no place yet, in one write.
      *
      * @throws ReadingBookmarkInUseException when [slot] has a name or a place.
      * @throws TextLengthLimitException when [name] is blank or too long.
@@ -750,10 +749,7 @@ class QuranDataService internal constructor(
             readingBookmarksRepository.addReadingBookmark(slot, name, place, timestamp)
         }
 
-    /**
-     * Empties [slot]'s name and place in one write, and returns the empty bookmark. Deleting an empty one changes
-     * nothing.
-     */
+    /** Empties [slot]'s name and place in one write. Deleting an empty one changes nothing. */
     @NativeCoroutines
     suspend fun deleteReadingBookmark(slot: ReadingBookmarkSlot): ReadingBookmark =
         deleteReadingBookmark(slot, currentPlatformDateTime())

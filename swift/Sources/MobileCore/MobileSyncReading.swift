@@ -174,7 +174,7 @@ extension MobileSyncReadingBookmark {
 }
 
 extension MobileSyncReadingBookmarkPlace {
-  /// Returns `nil` for a number too large for MobileSync, so no mushaf has the place.
+  /// `nil` for a number too large for MobileSync.
   var kotlinPlace: (any ReadingBookmarkPlace)? {
     switch self {
     case .ayah(let sura, let ayah):

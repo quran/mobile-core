@@ -379,10 +379,8 @@ mapping.
 - `readingBookmarks(mushaf)` emits a `ReadingBookmarks`, which has the rules both apps share: the
   bookmarks to show (`enabled`), the colors a new one can take (`slotsToAdd`), and the one a button on
   a page or an ayah acts on (`suggested`).
-- `addReadingBookmark(slot, name, place)` saves a new bookmark's name and place in one write. It needs a
-  name, and throws `ReadingBookmarkInUseException` when the color already has a name or a place.
-  `deleteReadingBookmark(slot)` empties both in one write, and does nothing to an empty one;
-  `clearReadingBookmark(slot)` keeps the name. Each syncs as one update.
+- `addReadingBookmark(slot, name, place)` saves a name and a place in one write, and
+  `deleteReadingBookmark(slot)` empties both; `clearReadingBookmark(slot)` keeps the name.
 - `setPageReadingBookmark(slot, page, mushaf)` throws `IllegalArgumentException` for a page the
   mushaf doesn't have.
 - A page is stored and synced with the mushaf it was set in (`mushafId`, such as 2 for

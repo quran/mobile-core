@@ -374,11 +374,10 @@ public struct MobileSyncDataService: @unchecked Sendable {
     }
   }
 
-  /// Adds a bookmark: gives `slot`, one of ``MobileSyncReadingBookmarks/slotsToAdd``, a name and a place, or no place
-  /// yet, in one write. A page is returned in its own mushaf.
+  /// Gives `slot`, one of ``MobileSyncReadingBookmarks/slotsToAdd``, a name and a place, or no place yet, in one write.
   ///
-  /// - Throws: ``MobileSyncReadingBookmarkInUseError`` when `slot` has a name or a place, such as one a sync just
-  ///   filled; ``MobileSyncTextLengthLimitError`` when `name` is blank or too long;
+  /// - Throws: ``MobileSyncReadingBookmarkInUseError`` when `slot` has a name or a place,
+  ///   ``MobileSyncTextLengthLimitError`` when `name` is blank or too long, and
   ///   `MobileSyncDataError.invalidArgument` for a page its mushaf doesn't have.
   public func addReadingBookmark(
     slot: MobileSyncReadingBookmarkSlot,
@@ -397,8 +396,7 @@ public struct MobileSyncDataService: @unchecked Sendable {
     }
   }
 
-  /// Empties a slot's name and place in one write, and returns the empty bookmark. Deleting an empty one changes
-  /// nothing.
+  /// Empties a slot's name and place in one write. Deleting an empty one changes nothing.
   public func deleteReadingBookmark(
     slot: MobileSyncReadingBookmarkSlot,
     timestamp: Date = Date()

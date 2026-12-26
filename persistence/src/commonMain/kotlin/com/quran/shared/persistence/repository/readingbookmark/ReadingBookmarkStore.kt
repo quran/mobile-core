@@ -24,11 +24,11 @@ internal class ReadingBookmarkStore(private val database: SyncV2Database) {
     fun rename(slot: ReadingBookmarkSlot, name: String?, at: Long): Reading_bookmark =
         write(slot, at) { it.copy(name = name?.trimLikeServer()?.ifEmpty { null }) }
 
-    /** Sets the name and the location in one write. A null [location] leaves the stored one, as a rename does. */
+    /** A null [location] keeps the stored one, as a rename does. */
     fun add(slot: ReadingBookmarkSlot, name: String, location: ReadingLocation?, at: Long): Reading_bookmark =
         write(slot, at) { Fields(name.trimLikeServer(), location ?: it.location) }
 
-    /** Empties the name and the location in one write; null, writing nothing, when the slot was never saved. */
+    /** Null, writing nothing, when the slot was never saved. */
     fun delete(slot: ReadingBookmarkSlot, at: Long): Reading_bookmark? =
         get(slot)?.let { write(slot, at) { Fields(name = null, location = null) } }
 
