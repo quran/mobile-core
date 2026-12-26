@@ -19,7 +19,6 @@ import com.quran.shared.persistence.model.ReadingBookmarkSlot.TEAL
 import com.quran.shared.persistence.pending
 import com.quran.shared.persistence.repository.readingbookmark.repository.ReadingBookmarksRepositoryImpl
 import com.quran.shared.syncv2.types.ReadingBookmarksType
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -45,7 +44,7 @@ class ReadingBookmarksAddDeleteTest {
         assertEquals(PageReadingBookmark(537, Mushaf.INDOPAK_15_LINES, at(100), page.id, TEAL, "Khatmah"), page)
         assertEquals(AyahReadingBookmark(2, 255, at(100), ayah.id, RED, "Review"), ayah)
         assertEquals(EmptyReadingBookmark(ORANGE, "Tafsir", at(100), unplaced.id), unplaced)
-        assertEquals(listOf(page, ayah, unplaced), repository.getReadingBookmarksFlow(Mushaf.INDOPAK_15_LINES).first().all)
+        assertEquals(listOf(page, ayah, unplaced), repository.getReadingBookmarks(Mushaf.INDOPAK_15_LINES).all)
     }
 
     @Test
@@ -86,7 +85,7 @@ class ReadingBookmarksAddDeleteTest {
 
         val deleted = repository.deleteReadingBookmark(TEAL, at(200))
         assertEquals(EmptyReadingBookmark(TEAL, null, at(200), added.id), deleted)
-        assertEquals(listOf(deleted), repository.getReadingBookmarks(Mushaf.MADANI_1440))
+        assertEquals(deleted, repository.getReadingBookmarks(Mushaf.MADANI_1440).all.first())
 
         val restored = repository.addReadingBookmark(TEAL, "Khatmah", place, at(300))
         assertEquals((added as PageReadingBookmark).copy(lastUpdated = at(300)), restored)
@@ -94,7 +93,7 @@ class ReadingBookmarksAddDeleteTest {
 
     @Test
     fun `deleting an empty bookmark writes nothing`() = runTest {
-        val neverSaved = repository.getReadingBookmarksFlow(Mushaf.MADANI_1440).first().all.first()
+        val neverSaved = repository.getReadingBookmarks(Mushaf.MADANI_1440).all.first()
         assertEquals(neverSaved, repository.deleteReadingBookmark(TEAL, at(100)))
         assertEquals(emptyList(), rows())
 
@@ -110,7 +109,7 @@ class ReadingBookmarksAddDeleteTest {
     fun `a surah set on the web doesn't hold its color, and stays until a place replaces it`() = runTest {
         database.synced.readingBookmarksQueries.insert(1, null, "surah", 18, null, 5, null, 50, 100)
         database.synced.readingBookmarksQueries.insert(2, null, "surah", 18, null, 5, null, 50, 100)
-        assertEquals(listOf(TEAL, RED, ORANGE), repository.getReadingBookmarksFlow(Mushaf.MADANI_1440).first().slotsToAdd)
+        assertEquals(listOf(TEAL, RED, ORANGE), repository.getReadingBookmarks(Mushaf.MADANI_1440).slotsToAdd)
 
         repository.addReadingBookmark(TEAL, "Khatmah", null, at(200))
         repository.addReadingBookmark(ORANGE, "Review", ReadingBookmarkPlace.Ayah(2, 255), at(200))
