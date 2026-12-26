@@ -41,6 +41,13 @@ public struct MobileSyncReadingBookmark: Hashable, Sendable {
   }
 }
 
+/// A place to add a reading bookmark at.
+public enum MobileSyncReadingBookmarkPlace: Hashable, Sendable {
+  case ayah(sura: Int, ayah: Int)
+  /// A page of `mushaf`, numbered as ``MobileSyncMushaf`` describes.
+  case page(Int, mushaf: MobileSyncMushaf)
+}
+
 /// The reading bookmarks at one moment, read in one mushaf, and the rules both apps share about them. It never
 /// changes: a new save gives a new one.
 ///
@@ -176,6 +183,21 @@ extension MobileSyncReadingBookmark {
         slot: slot.kotlinSlot, name: name)
     case .unplaced:
       EmptyReadingBookmark(slot: slot.kotlinSlot, name: name, lastUpdated: lastUpdated, id: id)
+    }
+  }
+}
+
+extension MobileSyncReadingBookmarkPlace {
+  /// Returns `nil` for a number too large for MobileSync, so no mushaf has the place.
+  var kotlinPlace: (any ReadingBookmarkPlace)? {
+    switch self {
+    case .ayah(let sura, let ayah):
+      guard let sura = Int32(exactly: sura), let ayah = Int32(exactly: ayah) else {
+        return nil
+      }
+      return ReadingBookmarkPlaceAyah(sura: sura, ayah: ayah)
+    case .page(let page, let mushaf):
+      return Int32(exactly: page).map { ReadingBookmarkPlacePage(page: $0, mushaf: mushaf.kotlinMushaf) }
     }
   }
 }

@@ -1,12 +1,13 @@
 import Foundation
 internal import Shared
 
-/// A note body or collection name outside the server's length limits.
+/// A note body, collection name or reading bookmark name outside the server's length limits.
 public struct MobileSyncTextLengthLimitError: Error, Equatable, Sendable {
   /// Which text is out of bounds.
   public enum Field: Equatable, Sendable {
     case noteBody
     case collectionName
+    case readingBookmarkName
   }
 
   /// Which length limit was crossed.
@@ -21,7 +22,7 @@ public struct MobileSyncTextLengthLimitError: Error, Equatable, Sendable {
   public let bound: Bound
   /// The minimum for `tooShort`, or the maximum for `tooLong`.
   public let limit: Int
-  /// The length as the server measures it: trimmed, HTML-escaped, in UTF-16 code units.
+  /// The length as the server measures it: trimmed, in UTF-16 code units, and for a collection name HTML-escaped.
   public let length: Int
 }
 
@@ -46,6 +47,7 @@ extension MobileSyncTextLengthLimitError.Field {
     switch field {
     case .noteBody: self = .noteBody
     case .collectionName: self = .collectionName
+    case .readingBookmarkName: self = .readingBookmarkName
     default: return nil
     }
   }

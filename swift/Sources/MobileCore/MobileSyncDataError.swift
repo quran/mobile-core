@@ -40,6 +40,23 @@ public enum MobileSyncDataError: Error {
   }
 }
 
+/// Adding a reading bookmark to a slot that already has a name or a place, such as one a sync just filled.
+public struct MobileSyncReadingBookmarkInUseError: Error, Equatable, Sendable {
+  public let slot: MobileSyncReadingBookmarkSlot
+}
+
+extension MobileSyncReadingBookmarkInUseError {
+  init?(bridgedError error: Error) {
+    guard
+      let exception = (error as NSError).userInfo["KotlinException"] as? ReadingBookmarkInUseException,
+      let slot = MobileSyncReadingBookmarkSlot(exception.slot)
+    else {
+      return nil
+    }
+    self.slot = slot
+  }
+}
+
 func bridgingDataErrors<T>(_ operation: () async throws -> T) async throws -> T {
   do {
     return try await operation()
@@ -67,6 +84,9 @@ func dataError(bridging error: Error) -> Error {
   }
   if let reservedNameError = MobileSyncReservedCollectionNameError(bridgedError: error) {
     return reservedNameError
+  }
+  if let inUseError = MobileSyncReadingBookmarkInUseError(bridgedError: error) {
+    return inUseError
   }
   return MobileSyncDataError(bridgedError: error)
 }

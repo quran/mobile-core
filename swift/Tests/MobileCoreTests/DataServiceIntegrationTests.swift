@@ -105,6 +105,59 @@ final class DataServiceIntegrationTests: XCTestCase {
     XCTAssertEqual(stored?.enabled, [renamed, named])
   }
 
+  func testAddAndDeleteReadingBookmark() async throws {
+    let service = database.quranDataService
+    let page = try await service.addReadingBookmark(
+      slot: .teal, name: " Khatmah ", place: .page(537, mushaf: .indopak15Lines), timestamp: date(100))
+    let ayah = try await service.addReadingBookmark(slot: .red, name: "Review", place: .ayah(sura: 2, ayah: 255))
+    let unplaced = try await service.addReadingBookmark(slot: .orange, name: "Tafsir", place: nil)
+
+    XCTAssertEqual(
+      page,
+      MobileSyncReadingBookmark(
+        id: page.id, slot: .teal, placement: .page(537, mushaf: .indopak15Lines), name: "Khatmah",
+        lastUpdated: date(100)))
+    XCTAssertEqual(ayah.placement, .ayah(sura: 2, ayah: 255))
+    XCTAssertEqual(unplaced.placement, .unplaced)
+    do {
+      _ = try await service.addReadingBookmark(slot: .red, name: "Listening", place: nil)
+      XCTFail("Expected a color in use to throw")
+    } catch let error as MobileSyncReadingBookmarkInUseError {
+      XCTAssertEqual(error.slot, .red)
+    }
+
+    let deleted = try await service.deleteReadingBookmark(slot: .teal, timestamp: date(200))
+    let deletedAgain = try await service.deleteReadingBookmark(slot: .teal, timestamp: date(300))
+
+    XCTAssertEqual(
+      deleted,
+      MobileSyncReadingBookmark(id: page.id, slot: .teal, placement: .unplaced, name: nil, lastUpdated: date(200)))
+    XCTAssertEqual(deletedAgain, deleted)
+    let stored = try await first(service.readingBookmarksSequence(mushaf: .madani1440))
+    XCTAssertEqual(stored?.enabled, [ayah, unplaced])
+    XCTAssertEqual(stored?.slotsToAdd, [.teal])
+  }
+
+  func testAddReadingBookmarkRefusesABlankNameAndAPlaceThatDoesNotExist() async throws {
+    let service = database.quranDataService
+    do {
+      _ = try await service.addReadingBookmark(slot: .teal, name: " ", place: nil)
+      XCTFail("Expected a blank name to throw")
+    } catch let error as MobileSyncTextLengthLimitError {
+      XCTAssertEqual(error.field, .readingBookmarkName)
+      XCTAssertEqual(error.bound, .tooShort)
+    }
+    for page in [605, .max] {
+      do {
+        _ = try await service.addReadingBookmark(slot: .teal, name: "Khatmah", place: .page(page, mushaf: .madani1440))
+        XCTFail("Expected page \(page) to throw")
+      } catch MobileSyncDataError.invalidArgument {}
+    }
+
+    let stored = try await first(service.readingBookmarksSequence(mushaf: .madani1440))
+    XCTAssertEqual(stored, MobileSyncReadingBookmarks([], mushaf: .madani1440))
+  }
+
   func testReadingSessions() async throws {
     let first = try await database.quranDataService.addReadingSession(sura: 2, ayah: 1, timestamp: date(100))
     let moved = try await database.quranDataService.updateReadingSession(id: first.id, sura: 3, ayah: 1, timestamp: date(200))
