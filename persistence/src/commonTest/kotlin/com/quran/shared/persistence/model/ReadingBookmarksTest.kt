@@ -62,7 +62,7 @@ class ReadingBookmarksTest {
     // region Suggested
 
     @Test
-    fun `one already here comes first, the last one used before the newest`() {
+    fun `one already here comes first and the last one used before the newest`() {
         val bookmarks = bookmarks(page(TEAL, 42), page(RED, 42, 10), page(ORANGE, 300, 20))
 
         assertEquals(TEAL, bookmarks.suggestedOn(42, lastUsed = TEAL))
@@ -92,7 +92,7 @@ class ReadingBookmarksTest {
     }
 
     @Test
-    fun `the last one used stays on offer once cleared, or when it was never saved`() {
+    fun `the last one used stays on offer once cleared or when it was never saved`() {
         val cleared = empty(TEAL, time = 20)
 
         assertEquals(cleared, bookmarks(cleared, page(RED, 99)).suggested(listOf(100), lastUsed = TEAL))
