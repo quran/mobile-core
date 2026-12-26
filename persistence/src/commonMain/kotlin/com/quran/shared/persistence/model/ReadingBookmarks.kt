@@ -30,24 +30,26 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
 
     /**
      * The bookmark a button on [pages], the pages on screen, acts on. The first of these:
-     * 1. one on [pages], a page bookmark or an ayah bookmark: [lastUsed]'s if it's there, or else the newest;
+     * 1. a page bookmark on one of [pages]: [lastUsed]'s if it's there, or else the newest. An ayah bookmark on them
+     *   is at another place, so it only counts for the guess;
      * 2. [lastUsed]'s, even when it's empty, so one the reader just cleared stays on offer;
-     * 3. the closest one behind the first page, when it's a clear choice;
+     * 3. the nearby guess: the newest one on [pages], ayah bookmarks included, or else the closest one behind the
+     *   first page, when it's a clear choice;
      * 4. the most recently changed one with a place;
      * 5. the first of [enabled].
      */
     fun suggested(pages: List<Int>, lastUsed: ReadingBookmarkSlot?): ReadingBookmark =
-        suggested(lastUsed, guessPage = pages.firstOrNull()) { pageOf(it) in pages }
+        suggested(lastUsed, guessPages = pages) { it is PageReadingBookmark && pageOf(it) in pages }
 
     /**
      * The bookmark a button on [ayah] acts on, chosen as for pages. Only a bookmark on that very ayah is there; one
      * elsewhere on its page counts for the guess, after [lastUsed]'s.
      *
      * [Mushaf.WARSH] and [Mushaf.QALOUN] have no page tables to tell an ayah's page, so there is no guess for an ayah
-     * in them, and ayah bookmarks aren't matched to pages.
+     * in them, and the guess for pages skips ayah bookmarks.
      */
     fun suggested(ayah: ReadingBookmarkPlace.Ayah, lastUsed: ReadingBookmarkSlot?): ReadingBookmark =
-        suggested(lastUsed, guessPage = pageOf(ayah.sura, ayah.ayah)) {
+        suggested(lastUsed, guessPages = listOfNotNull(pageOf(ayah.sura, ayah.ayah))) {
             it is AyahReadingBookmark && it.sura == ayah.sura && it.ayah == ayah.ayah
         }
 
@@ -61,7 +63,7 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
 
     private fun suggested(
         lastUsed: ReadingBookmarkSlot?,
-        guessPage: Int?,
+        guessPages: List<Int>,
         isHere: (ReadingBookmark) -> Boolean
     ): ReadingBookmark {
         val placed = all.filter { it.isPlaced }
@@ -69,20 +71,22 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
         return here.firstOrNull { it.slot == lastUsed }
             ?: here.newest()
             ?: all.firstOrNull { it.slot == lastUsed }
-            ?: guessPage?.let { nearby(it, placed) }
+            ?: nearby(guessPages, placed)
             ?: placed.newest()
             ?: enabled.first()
     }
 
     /**
-     * The guess both apps make (quran_android's `ReadingBookmarkSelector`): the newest one on [page], or else the
-     * closest one behind it when the next one behind is clearly further.
+     * The guess both apps make (quran_android's `ReadingBookmarkSelector`): the newest one on [pages], or else the
+     * closest one behind the first of them when the next one behind is clearly further.
      */
-    private fun nearby(page: Int, placed: List<ReadingBookmark>): ReadingBookmark? {
-        val distances = placed.mapNotNull { bookmark -> pageOf(bookmark)?.let { bookmark to page - it } }
-        distances.filter { (_, distance) -> distance == 0 }.map { it.first }.newest()?.let { return it }
+    private fun nearby(pages: List<Int>, placed: List<ReadingBookmark>): ReadingBookmark? {
+        val firstPage = pages.firstOrNull() ?: return null
+        placed.filter { pageOf(it) in pages }.newest()?.let { return it }
 
-        val behind = distances.filter { (_, distance) -> distance > 0 }.sortedBy { it.second }
+        val behind = placed.mapNotNull { bookmark -> pageOf(bookmark)?.let { bookmark to firstPage - it } }
+            .filter { (_, distance) -> distance > 0 }
+            .sortedBy { it.second }
         val (closest, distance) = behind.firstOrNull() ?: return null
         val nextDistance = behind.getOrNull(1)?.second
         val isClear = when {

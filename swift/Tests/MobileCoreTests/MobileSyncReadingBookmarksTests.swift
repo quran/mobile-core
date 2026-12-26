@@ -36,6 +36,8 @@ final class MobileSyncReadingBookmarksTests: XCTestCase {
     XCTAssertEqual(bookmarks.suggested(pages: [41, 42], lastUsed: .teal), red, "Already here")
     XCTAssertEqual(bookmarks.suggested(sura: 18, ayah: 10, lastUsed: .teal), orange, "Already here")
     XCTAssertEqual(bookmarks.suggested(sura: 2, ayah: 255, lastUsed: .teal), teal, "Red is on the page, not the ayah")
+    XCTAssertEqual(bookmarks.suggested(pages: [294], lastUsed: .teal), teal, "Orange is on an ayah, not the page")
+    XCTAssertEqual(bookmarks.suggested(pages: [294], lastUsed: nil), orange, "The nearby guess")
     XCTAssertEqual(bookmarks.suggested(pages: [.max], lastUsed: nil), orange)
   }
 

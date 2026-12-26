@@ -69,14 +69,13 @@ class ReadingBookmarksTest {
         val bookmarks = bookmarks(page(TEAL, 95, 10), page(RED, 100), ayah(ORANGE, 2, 255))
 
         assertEquals(RED, bookmarks.suggestedOn(100, lastUsed = TEAL))
-        assertEquals(ORANGE, bookmarks.suggestedOn(42, lastUsed = TEAL), "2:255 is on page 42")
         assertEquals(ORANGE, bookmarks.suggestedOn(2 to 255, lastUsed = TEAL))
         assertEquals(TEAL, bookmarks.suggestedOn(101, lastUsed = TEAL))
     }
 
     @Test
     fun `of several here the last one used comes first and then the newest`() {
-        val bookmarks = bookmarks(page(TEAL, 42), ayah(RED, 2, 255, 10), page(ORANGE, 300, 20))
+        val bookmarks = bookmarks(page(TEAL, 42), page(RED, 42, 10), page(ORANGE, 300, 20))
 
         assertEquals(TEAL, bookmarks.suggestedOn(42, lastUsed = TEAL))
         assertEquals(RED, bookmarks.suggestedOn(42, lastUsed = ORANGE))
@@ -89,7 +88,16 @@ class ReadingBookmarksTest {
 
         assertEquals(RED, bookmarks.suggested(listOf(103, 104), lastUsed = TEAL).slot)
         assertEquals(TEAL, bookmarks.suggested(listOf(103, 102), lastUsed = null).slot, "25 pages behind 103")
+        assertEquals(RED, bookmarks(page(TEAL, 40), ayah(RED, 2, 255)).suggested(listOf(41, 42), lastUsed = null).slot, "2:255 is on page 42")
         assertEquals(ORANGE, bookmarks.suggested(emptyList(), lastUsed = null).slot)
+    }
+
+    @Test
+    fun `an ayah bookmark isn't on its page`() {
+        val bookmarks = bookmarks(page(TEAL, 300, 10), ayah(RED, 2, 255))
+
+        assertEquals(TEAL, bookmarks.suggestedOn(42, lastUsed = TEAL))
+        assertEquals(RED, bookmarks.suggestedOn(42), "but the guess finds it")
     }
 
     @Test
@@ -180,7 +188,7 @@ class ReadingBookmarksTest {
             val pages = ReadingBookmarks(listOf(page(TEAL, 42, mushaf = mushaf), ayah(RED, 2, 255, 10)), mushaf)
 
             assertEquals(TEAL, pages.suggestedOn(45), "$mushaf")
-            assertEquals(TEAL, pages.suggestedOn(42), "$mushaf: the ayah isn't matched to its page")
+            assertEquals(TEAL, pages.suggestedOn(42), "$mushaf: on the page")
             assertEquals(RED, pages.suggestedOn(2 to 255), "$mushaf: the exact ayah")
             assertEquals(RED, pages.suggestedOn(2 to 257), "$mushaf: the newest, not the nearby page")
         }

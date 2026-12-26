@@ -101,8 +101,9 @@ for try await bookmarks in data.readingBookmarksSequence(mushaf: .madani1440) {
 }
 ```
 
-The app remembers the last one used and passes it in. `replacing(_:)` gives a copy with one bookmark changed, to draw
-a change before it's saved.
+A page bookmark is already there only for its page, and an ayah bookmark only for its ayah; one elsewhere on the page
+counts for the nearby guess. The app remembers the last one used and passes it in. `replacing(_:)` gives a copy with
+one bookmark changed, to draw a change before it's saved.
 
 `MobileSyncDataService` also covers updating and deleting notes and collections, removing collection bookmarks
 and highlights, renaming and clearing reading bookmarks, adding and updating reading sessions, and importing local

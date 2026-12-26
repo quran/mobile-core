@@ -380,9 +380,10 @@ mapping.
   share: `all` (always three), `enabled` (those with a name or a place, or an empty Teal), both as
   Teal, Red, Orange, `slotsToAdd` (the colors a new one can take), `suggested(pages, lastUsed)` and
   `suggested(ayah, lastUsed)` (the one a button there acts on), and `replacing(bookmark)` (a copy, to
-  draw a change before it's saved). The app remembers the last one used and passes it in. The page
-  tables don't cover `WARSH` and `QALOUN`, so there the nearby guess skips ayah bookmarks and isn't
-  made for an ayah.
+  draw a change before it's saved). A page bookmark is there only for its page, and an ayah bookmark
+  only for its ayah; one elsewhere on the page counts for the nearby guess. The app remembers the
+  last one used and passes it in. The page tables don't cover `WARSH` and `QALOUN`, so there the
+  nearby guess skips ayah bookmarks and isn't made for an ayah.
 - `setPageReadingBookmark(slot, page, mushaf)` throws `IllegalArgumentException` for a page the
   mushaf doesn't have.
 - A page is stored and synced with the mushaf it was set in (`mushafId`, such as 2 for
