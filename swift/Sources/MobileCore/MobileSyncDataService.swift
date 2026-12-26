@@ -38,7 +38,7 @@ public struct MobileSyncDataService: @unchecked Sendable {
 
   /// The reading bookmarks, after every change.
   /// Page bookmarks are pages of `mushaf`, the mushaf the app shows, mapped from whichever mushaf they were set
-  /// in. A page `mushaf` can't show comes back ``MobileSyncReadingBookmark/Placement/unplaced``.
+  /// in. A bookmark on a page `mushaf` can't show has no ``MobileSyncReadingBookmark/place``.
   public func readingBookmarksSequence(mushaf: MobileSyncMushaf)
     -> MobileSyncAsyncSequence<MobileSyncReadingBookmarks>
   {
@@ -420,7 +420,7 @@ public struct MobileSyncDataService: @unchecked Sendable {
   }
 
   private func bridgingReadingBookmark(
-    _ operation: () async throws -> any ReadingBookmark
+    _ operation: () async throws -> ReadingBookmark
   ) async throws -> MobileSyncReadingBookmark {
     try known(MobileSyncReadingBookmark(try await bridgingDataErrors(operation)))
   }

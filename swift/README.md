@@ -86,7 +86,7 @@ Page reading bookmarks take the `MobileSyncMushaf` the app shows: `.madani1405`,
 `.indopak15Lines`, numbered 2…611 as the apps number it (page 1 is the cover), `.shemerly` (521 pages), or the
 riwayat `.warsh` and `.qaloun` (604 pages each), whose pages map to no other mushaf. `readingBookmarksSequence(mushaf:)`
 and `renameReadingBookmark(slot:name:mushaf:)` return page bookmarks as pages of that mushaf, mapped from whichever
-mushaf they were set in, here or on Quran.com; a page it can't show comes back `.unplaced`. Setting a page the
+mushaf they were set in, here or on Quran.com; a page it can't show comes back as a `nil` `place`. Setting a page the
 mushaf doesn't have throws `MobileSyncDataError.invalidArgument`, and importing one skips it.
 
 The sequence yields a `MobileSyncReadingBookmarks`:

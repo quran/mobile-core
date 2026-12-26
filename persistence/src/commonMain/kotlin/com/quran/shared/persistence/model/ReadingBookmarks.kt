@@ -34,7 +34,7 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
      * 5. the first of [enabled].
      */
     fun suggested(pages: List<Int>, lastUsed: ReadingBookmarkSlot?): ReadingBookmark =
-        suggested(lastUsed, guessPages = pages) { it is PageReadingBookmark && pageOf(it) in pages }
+        suggested(lastUsed, guessPages = pages) { it.place is ReadingBookmarkPlace.Page && pageOf(it.place) in pages }
 
     /**
      * The bookmark a button on [ayah] acts on, chosen as for pages, but step 1 takes only a bookmark on that very ayah.
@@ -43,9 +43,7 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
      * in them, and the guess for pages skips ayah bookmarks.
      */
     fun suggested(ayah: ReadingBookmarkPlace.Ayah, lastUsed: ReadingBookmarkSlot?): ReadingBookmark =
-        suggested(lastUsed, guessPages = listOfNotNull(pageOf(ayah.sura, ayah.ayah))) {
-            it is AyahReadingBookmark && it.sura == ayah.sura && it.ayah == ayah.ayah
-        }
+        suggested(lastUsed, guessPages = listOfNotNull(pageOf(ayah))) { it.place == ayah }
 
     /** A copy with one bookmark changed, to draw a change before it's saved. */
     fun replacing(bookmark: ReadingBookmark): ReadingBookmarks =
@@ -60,7 +58,7 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
         guessPages: List<Int>,
         isHere: (ReadingBookmark) -> Boolean
     ): ReadingBookmark {
-        val placed = all.filter { it.isPlaced }
+        val placed = all.filter { it.place != null }
         val here = placed.filter(isHere)
         return here.firstOrNull { it.slot == lastUsed }
             ?: here.newest()
@@ -73,9 +71,9 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
     /** The same guess as quran_android's `ReadingBookmarkSelector`. */
     private fun nearby(pages: List<Int>, placed: List<ReadingBookmark>): ReadingBookmark? {
         val firstPage = pages.firstOrNull() ?: return null
-        placed.filter { pageOf(it) in pages }.newest()?.let { return it }
+        placed.filter { pageOf(it.place) in pages }.newest()?.let { return it }
 
-        val behind = placed.mapNotNull { bookmark -> pageOf(bookmark)?.let { bookmark to firstPage - it } }
+        val behind = placed.mapNotNull { bookmark -> pageOf(bookmark.place)?.let { bookmark to firstPage - it } }
             .filter { (_, distance) -> distance > 0 }
             .sortedBy { it.second }
         val (closest, distance) = behind.firstOrNull() ?: return null
@@ -88,15 +86,12 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
         return closest.takeIf { isClear }
     }
 
-    private fun pageOf(bookmark: ReadingBookmark): Int? = when (bookmark) {
-        is PageReadingBookmark -> bookmark.page.takeIf { bookmark.mushaf == mushaf }
-        is AyahReadingBookmark -> pageOf(bookmark.sura, bookmark.ayah)
-        is EmptyReadingBookmark -> null
-    }
-
-    private fun pageOf(sura: Int, ayah: Int): Int? {
-        val layout = mushaf.layout ?: return null
-        return Verses.idOf(sura, ayah)?.let { mushaf.toAppPage(layout.pageOf(it)) }
+    private fun pageOf(place: ReadingBookmarkPlace?): Int? = when (place) {
+        is ReadingBookmarkPlace.Page -> place.page.takeIf { place.mushaf == mushaf }
+        is ReadingBookmarkPlace.Ayah -> mushaf.layout?.let { layout ->
+            Verses.idOf(place.sura, place.ayah)?.let { mushaf.toAppPage(layout.pageOf(it)) }
+        }
+        null -> null
     }
 
     private companion object {
@@ -106,11 +101,9 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
 }
 
 internal fun neverSavedReadingBookmark(slot: ReadingBookmarkSlot): ReadingBookmark =
-    EmptyReadingBookmark(slot, name = null, lastUpdated = distantPastPlatformDateTime(), id = "")
+    ReadingBookmark(id = "", slot, name = null, place = null, lastUpdated = distantPastPlatformDateTime())
 
-private val ReadingBookmark.isPlaced: Boolean get() = this !is EmptyReadingBookmark
-
-private val ReadingBookmark.isInUse: Boolean get() = isPlaced || !name?.trimLikeServer().isNullOrEmpty()
+private val ReadingBookmark.isInUse: Boolean get() = place != null || !name?.trimLikeServer().isNullOrEmpty()
 
 /** Between equal times, the first in the list. */
 private fun List<ReadingBookmark>.newest(): ReadingBookmark? = maxByOrNull { it.lastUpdated.fromPlatform() }

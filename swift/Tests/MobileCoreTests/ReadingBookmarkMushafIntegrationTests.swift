@@ -21,9 +21,9 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
     let set = try await database.quranDataService.setPageReadingBookmark(
       slot: .teal, page: 585, mushaf: .madani1405, timestamp: date(100))
 
-    XCTAssertEqual(set.placement, .page(585, mushaf: .madani1405))
-    let madani1440 = try await tealPlacement(in: .madani1440)
-    let indoPak = try await tealPlacement(in: .indopak15Lines)
+    XCTAssertEqual(set.place, .page(585, mushaf: .madani1405))
+    let madani1440 = try await tealPlace(in: .madani1440)
+    let indoPak = try await tealPlace(in: .indopak15Lines)
     XCTAssertEqual(madani1440, .page(585, mushaf: .madani1440))
     XCTAssertEqual(indoPak, .page(591, mushaf: .indopak15Lines))
   }
@@ -32,9 +32,9 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
     let set = try await database.quranDataService.setPageReadingBookmark(
       slot: .teal, page: 537, mushaf: .indopak15Lines, timestamp: date(100))
 
-    XCTAssertEqual(set.placement, .page(537, mushaf: .indopak15Lines))
-    let madani1440 = try await tealPlacement(in: .madani1440)
-    let indoPak = try await tealPlacement(in: .indopak15Lines)
+    XCTAssertEqual(set.place, .page(537, mushaf: .indopak15Lines))
+    let madani1440 = try await tealPlace(in: .madani1440)
+    let indoPak = try await tealPlace(in: .indopak15Lines)
     XCTAssertEqual(madani1440, .page(536, mushaf: .madani1440))
     XCTAssertEqual(indoPak, .page(537, mushaf: .indopak15Lines))
   }
@@ -43,9 +43,9 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
     let set = try await database.quranDataService.setPageReadingBookmark(
       slot: .teal, page: 250, mushaf: .shemerly, timestamp: date(100))
 
-    XCTAssertEqual(set.placement, .page(250, mushaf: .shemerly))
-    let madani1440 = try await tealPlacement(in: .madani1440)
-    let shemerly = try await tealPlacement(in: .shemerly)
+    XCTAssertEqual(set.place, .page(250, mushaf: .shemerly))
+    let madani1440 = try await tealPlace(in: .madani1440)
+    let shemerly = try await tealPlace(in: .shemerly)
     XCTAssertEqual(madani1440, .page(302, mushaf: .madani1440))
     XCTAssertEqual(shemerly, .page(250, mushaf: .shemerly))
   }
@@ -54,12 +54,12 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
     _ = try await database.quranDataService.setPageReadingBookmark(
       slot: .teal, page: 300, mushaf: .warsh, timestamp: date(100))
 
-    let warsh = try await tealPlacement(in: .warsh)
-    let qaloun = try await tealPlacement(in: .qaloun)
-    let madani1440 = try await tealPlacement(in: .madani1440)
+    let warsh = try await tealPlace(in: .warsh)
+    let qaloun = try await tealPlace(in: .qaloun)
+    let madani1440 = try await tealPlace(in: .madani1440)
     XCTAssertEqual(warsh, .page(300, mushaf: .warsh))
-    XCTAssertEqual(qaloun, .unplaced)
-    XCTAssertEqual(madani1440, .unplaced)
+    XCTAssertNil(qaloun)
+    XCTAssertNil(madani1440)
   }
 
   func testPageTheMushafDoesNotHaveThrowsInvalidArgument() async throws {
@@ -98,7 +98,7 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
     XCTAssertEqual(
       renamed,
       MobileSyncReadingBookmark(
-        id: renamed.id, slot: .orange, placement: .page(536, mushaf: .madani1440), name: "Khatm",
+        id: renamed.id, slot: .orange, name: "Khatm", place: .page(536, mushaf: .madani1440),
         lastUpdated: date(200)))
   }
 
@@ -115,14 +115,12 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
     XCTAssertEqual(result.readingBookmarksImported, 1)
     let bookmarks = try await readingBookmarks(in: .madani1440)
     XCTAssertEqual(bookmarks.enabled.map(\.slot), [.teal])
-    XCTAssertEqual(bookmarks.enabled.first?.placement, .page(536, mushaf: .madani1440))
+    XCTAssertEqual(bookmarks.enabled.first?.place, .page(536, mushaf: .madani1440))
     XCTAssertEqual(bookmarks.enabled.first?.name, "Morning")
   }
 
-  private func tealPlacement(in mushaf: MobileSyncMushaf) async throws
-    -> MobileSyncReadingBookmark.Placement?
-  {
-    try await readingBookmarks(in: mushaf).all.first { $0.slot == .teal }?.placement
+  private func tealPlace(in mushaf: MobileSyncMushaf) async throws -> MobileSyncReadingBookmarkPlace? {
+    try await readingBookmarks(in: mushaf).all.first { $0.slot == .teal }?.place
   }
 
   private func readingBookmarks(in mushaf: MobileSyncMushaf) async throws -> MobileSyncReadingBookmarks {

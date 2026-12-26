@@ -12,10 +12,10 @@ final class MobileSyncReadingBookmarksTests: XCTestCase {
     XCTAssertEqual(bookmarks.slotsToAdd, [.teal, .red, .orange])
   }
 
-  func testKeepsEveryPlacementNameAndDate() {
+  func testKeepsEveryPlaceNameAndDate() {
     let ayah = bookmark(.teal, .ayah(sura: 2, ayah: 255), name: "Daily", modifiedAt: 1.5)
     let page = bookmark(.red, .page(300, mushaf: .indopak15Lines), modifiedAt: 2)
-    let named = bookmark(.orange, .unplaced, name: "Review", modifiedAt: 3)
+    let named = bookmark(.orange, nil, name: "Review", modifiedAt: 3)
 
     let bookmarks = MobileSyncReadingBookmarks([named, page, ayah], mushaf: .indopak15Lines)
 
@@ -40,8 +40,8 @@ final class MobileSyncReadingBookmarksTests: XCTestCase {
   func testReplacingGivesACopy() {
     let teal = bookmark(.teal, .page(95, mushaf: .madani1440), modifiedAt: 1)
     let before = MobileSyncReadingBookmarks([teal], mushaf: .madani1440)
-    let cleared = bookmark(.teal, .unplaced, modifiedAt: 2)
-    let named = bookmark(.red, .unplaced, name: "Review", modifiedAt: 2)
+    let cleared = bookmark(.teal, nil, modifiedAt: 2)
+    let named = bookmark(.red, nil, name: "Review", modifiedAt: 2)
 
     let after = before.replacing(cleared).replacing(named)
 
@@ -50,15 +50,15 @@ final class MobileSyncReadingBookmarksTests: XCTestCase {
 
   private func bookmark(
     _ slot: MobileSyncReadingBookmarkSlot,
-    _ placement: MobileSyncReadingBookmark.Placement,
+    _ place: MobileSyncReadingBookmarkPlace?,
     name: String? = nil,
     modifiedAt seconds: TimeInterval
   ) -> MobileSyncReadingBookmark {
     MobileSyncReadingBookmark(
-      id: "\(slot)", slot: slot, placement: placement, name: name, lastUpdated: Date(timeIntervalSince1970: seconds))
+      id: "\(slot)", slot: slot, name: name, place: place, lastUpdated: Date(timeIntervalSince1970: seconds))
   }
 
   private func neverSaved(_ slot: MobileSyncReadingBookmarkSlot) -> MobileSyncReadingBookmark {
-    MobileSyncReadingBookmark(id: "", slot: slot, placement: .unplaced, name: nil, lastUpdated: .distantPast)
+    MobileSyncReadingBookmark(id: "", slot: slot, name: nil, place: nil, lastUpdated: .distantPast)
   }
 }
