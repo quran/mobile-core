@@ -1533,7 +1533,7 @@ private class ServiceBookmarksRepository : BookmarksRepository {
 
 private class ServiceReadingBookmarksRepository :
     ReadingBookmarksRepository {
-    override suspend fun getReadingBookmarks(mushaf: Mushaf): List<ReadingBookmark> = emptyList()
+    override suspend fun getReadingBookmarks(mushaf: Mushaf): ReadingBookmarks = ReadingBookmarks(emptyList(), mushaf)
     override fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<ReadingBookmarks> =
         MutableStateFlow(ReadingBookmarks(emptyList(), mushaf))
     override suspend fun setAyahReadingBookmark(

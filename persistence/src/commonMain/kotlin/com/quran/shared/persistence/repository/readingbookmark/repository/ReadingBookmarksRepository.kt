@@ -13,9 +13,8 @@ import kotlinx.coroutines.flow.Flow
  * returns pages of it, mapped from whichever mushaf they were set in.
  */
 interface ReadingBookmarksRepository {
-    /** The slots that were ever saved. */
     @NativeCoroutines
-    suspend fun getReadingBookmarks(mushaf: Mushaf): List<ReadingBookmark>
+    suspend fun getReadingBookmarks(mushaf: Mushaf): ReadingBookmarks
 
     @NativeCoroutines
     fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<ReadingBookmarks>
