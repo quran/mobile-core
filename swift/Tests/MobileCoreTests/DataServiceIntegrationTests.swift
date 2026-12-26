@@ -142,8 +142,8 @@ final class DataServiceIntegrationTests: XCTestCase {
       XCTAssertEqual(error.bound, .tooShort)
     }
     do {
-      _ = try await service.addReadingBookmark(slot: .teal, name: "Khatmah", place: .page(.max, mushaf: .madani1440))
-      XCTFail("Expected page Int.max to throw")
+      _ = try await service.addReadingBookmark(slot: .teal, name: "Khatmah", place: .page(605, mushaf: .madani1440))
+      XCTFail("Expected page 605 to throw")
     } catch MobileSyncDataError.invalidArgument {}
   }
 
