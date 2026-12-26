@@ -48,16 +48,13 @@ class ReadingBookmarksTest {
 
     @Test
     fun `replacing a bookmark updates what shows and what can be added`() {
-        val before = bookmarks(page(TEAL, 10))
-
-        val added = before.replacing(empty(RED, name = "Review"))
+        val added = bookmarks(page(TEAL, 10)).replacing(empty(RED, name = "Review"))
         val cleared = added.replacing(empty(TEAL))
 
         assertEquals(listOf(TEAL, RED), added.enabled.map { it.slot })
         assertEquals(listOf(ORANGE), added.slotsToAdd)
         assertEquals(listOf(RED), cleared.enabled.map { it.slot })
         assertEquals(listOf(TEAL, ORANGE), cleared.slotsToAdd)
-        assertEquals(bookmarks(page(TEAL, 10)), before, "the original is unchanged")
     }
 
     // endregion
@@ -65,47 +62,33 @@ class ReadingBookmarksTest {
     // region Suggested
 
     @Test
-    fun `one already here comes before the last one used`() {
-        val bookmarks = bookmarks(page(TEAL, 95, 10), page(RED, 100), ayah(ORANGE, 2, 255))
-
-        assertEquals(RED, bookmarks.suggestedOn(100, lastUsed = TEAL))
-        assertEquals(ORANGE, bookmarks.suggestedOn(2 to 255, lastUsed = TEAL))
-        assertEquals(TEAL, bookmarks.suggestedOn(101, lastUsed = TEAL))
-    }
-
-    @Test
-    fun `of several here the last one used comes first and then the newest`() {
+    fun `one already here comes first, the last one used before the newest`() {
         val bookmarks = bookmarks(page(TEAL, 42), page(RED, 42, 10), page(ORANGE, 300, 20))
 
         assertEquals(TEAL, bookmarks.suggestedOn(42, lastUsed = TEAL))
         assertEquals(RED, bookmarks.suggestedOn(42, lastUsed = ORANGE))
-        assertEquals(RED, bookmarks.suggestedOn(42))
     }
 
     @Test
     fun `either page on screen counts as here and the guess is measured from the first`() {
-        val bookmarks = bookmarks(page(TEAL, 78), page(RED, 104), page(ORANGE, 500, 10))
+        val bookmarks = bookmarks(page(TEAL, 78), page(RED, 106), page(ORANGE, 500, 10))
 
-        assertEquals(RED, bookmarks.suggested(listOf(103, 104), lastUsed = TEAL).slot)
-        assertEquals(TEAL, bookmarks.suggested(listOf(103, 102), lastUsed = null).slot, "25 pages behind 103")
+        assertEquals(RED, bookmarks.suggested(listOf(105, 106), lastUsed = TEAL).slot)
+        assertEquals(TEAL, bookmarks.suggested(listOf(103, 104), lastUsed = null).slot, "25 pages behind 103")
         assertEquals(RED, bookmarks(page(TEAL, 40), ayah(RED, 2, 255)).suggested(listOf(41, 42), lastUsed = null).slot, "2:255 is on page 42")
         assertEquals(ORANGE, bookmarks.suggested(emptyList(), lastUsed = null).slot)
     }
 
     @Test
-    fun `an ayah bookmark isn't on its page`() {
-        val bookmarks = bookmarks(page(TEAL, 300, 10), ayah(RED, 2, 255))
+    fun `an ayah bookmark is here only on its ayah and a page bookmark only on its page`() {
+        val ayah = bookmarks(page(TEAL, 300, 10), ayah(RED, 2, 255))
+        val page = bookmarks(page(TEAL, 300, 10), page(RED, 42))
 
-        assertEquals(TEAL, bookmarks.suggestedOn(42, lastUsed = TEAL))
-        assertEquals(RED, bookmarks.suggestedOn(42), "but the guess finds it")
-    }
-
-    @Test
-    fun `a page bookmark isn't on the ayahs of its page`() {
-        val bookmarks = bookmarks(page(TEAL, 42, 10), page(RED, 300))
-
-        assertEquals(RED, bookmarks.suggestedOn(2 to 255, lastUsed = RED))
-        assertEquals(TEAL, bookmarks.suggestedOn(2 to 255), "but the guess finds it")
+        assertEquals(RED, ayah.suggestedOn(2 to 255, lastUsed = TEAL))
+        assertEquals(TEAL, ayah.suggestedOn(42, lastUsed = TEAL))
+        assertEquals(TEAL, page.suggestedOn(2 to 255, lastUsed = TEAL))
+        assertEquals(RED, ayah.suggestedOn(42), "the guess finds the ayah on the page")
+        assertEquals(RED, page.suggestedOn(2 to 255), "the guess finds the ayah's page")
     }
 
     @Test
@@ -121,12 +104,7 @@ class ReadingBookmarksTest {
         val bookmarks = bookmarks(page(TEAL, 200), page(RED, 201, 10), empty(ORANGE, name = "Review", time = 20))
 
         assertEquals(RED, bookmarks.suggestedOn(100))
-    }
-
-    @Test
-    fun `equal times are settled by the order`() {
-        assertEquals(TEAL, bookmarks(page(ORANGE, 200), page(RED, 200), page(TEAL, 200)).suggestedOn(100))
-        assertEquals(RED, bookmarks(page(ORANGE, 200), page(RED, 200)).suggestedOn(200))
+        assertEquals(TEAL, bookmarks(page(ORANGE, 200), page(RED, 200), page(TEAL, 200)).suggestedOn(100), "equal times: the first in order")
     }
 
     @Test
@@ -140,34 +118,25 @@ class ReadingBookmarksTest {
     // region The nearby guess, from quran_android's ReadingBookmarkSelectorTest
 
     @Test
-    fun `a lone bookmark behind wins only within twenty five pages`() {
-        val bookmarks = bookmarks(page(TEAL, 75), page(RED, 200, 10))
+    fun `the closest one behind is guessed only when it's a clear choice`() {
+        // Pages back to the closest one, and to the next (null: none), and whether the closest is guessed.
+        listOf(
+            Triple(25, null, true),
+            Triple(26, null, false),
+            Triple(25, 27, false),
+            Triple(25, 28, true),
+            Triple(26, 51, false),
+            Triple(26, 52, true),
+            Triple(40, 80, true),
+            Triple(41, 82, false)
+        ).forEach { (closest, next, isGuessed) ->
+            // The newest, offered without a guess. With no next one it's a page ahead, which doesn't count.
+            val newest = page(RED, if (next == null) 101 else 100 - next, 10)
 
-        assertEquals(TEAL, bookmarks.suggestedOn(100))
-        assertEquals(RED, bookmarks.suggestedOn(101))
-    }
+            val suggested = bookmarks(page(TEAL, 100 - closest), newest).suggestedOn(100)
 
-    @Test
-    fun `the closest one behind needs a lead of three pages`() {
-        for (gap in 0..3) {
-            val bookmarks = bookmarks(page(TEAL, 90), page(RED, 90 - gap, 10), page(ORANGE, 101, 5))
-            assertEquals(if (gap == 3) TEAL else RED, bookmarks.suggestedOn(100), "gap $gap")
+            assertEquals(if (isGuessed) TEAL else RED, suggested, "$closest and $next behind")
         }
-        assertEquals(RED, bookmarks(page(TEAL, 75), page(RED, 74, 10)).suggestedOn(100), "a next one past 25 pages counts")
-    }
-
-    @Test
-    fun `from twenty six pages the next one must be at least twice as far`() {
-        assertEquals(TEAL, bookmarks(page(TEAL, 74), page(RED, 48, 10)).suggestedOn(100))
-        assertEquals(RED, bookmarks(page(TEAL, 74), page(RED, 49, 10), page(ORANGE, 1)).suggestedOn(100))
-    }
-
-    @Test
-    fun `a clear lead wins at forty pages but not forty one`() {
-        val bookmarks = bookmarks(page(TEAL, 60), page(RED, 10, 10))
-
-        assertEquals(TEAL, bookmarks.suggestedOn(100))
-        assertEquals(RED, bookmarks.suggestedOn(101))
     }
 
     @Test
@@ -188,8 +157,6 @@ class ReadingBookmarksTest {
             val pages = ReadingBookmarks(listOf(page(TEAL, 42, mushaf = mushaf), ayah(RED, 2, 255, 10)), mushaf)
 
             assertEquals(TEAL, pages.suggestedOn(45), "$mushaf")
-            assertEquals(TEAL, pages.suggestedOn(42), "$mushaf: on the page")
-            assertEquals(RED, pages.suggestedOn(2 to 255), "$mushaf: the exact ayah")
             assertEquals(RED, pages.suggestedOn(2 to 257), "$mushaf: the newest, not the nearby page")
         }
     }

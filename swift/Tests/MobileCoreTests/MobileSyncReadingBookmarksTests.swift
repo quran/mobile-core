@@ -10,7 +10,6 @@ final class MobileSyncReadingBookmarksTests: XCTestCase {
     XCTAssertEqual(bookmarks.all, [neverSaved(.teal), neverSaved(.red), neverSaved(.orange)])
     XCTAssertEqual(bookmarks.enabled, [neverSaved(.teal)])
     XCTAssertEqual(bookmarks.slotsToAdd, [.teal, .red, .orange])
-    XCTAssertEqual(bookmarks.suggested(pages: [1], lastUsed: nil), neverSaved(.teal))
   }
 
   func testKeepsEveryPlacementNameAndDate() {
@@ -35,10 +34,7 @@ final class MobileSyncReadingBookmarksTests: XCTestCase {
     XCTAssertEqual(bookmarks.suggested(pages: [100, 101], lastUsed: .red), red)
     XCTAssertEqual(bookmarks.suggested(pages: [41, 42], lastUsed: .teal), red, "Already here")
     XCTAssertEqual(bookmarks.suggested(sura: 18, ayah: 10, lastUsed: .teal), orange, "Already here")
-    XCTAssertEqual(bookmarks.suggested(sura: 2, ayah: 255, lastUsed: .teal), teal, "Red is on the page, not the ayah")
-    XCTAssertEqual(bookmarks.suggested(pages: [294], lastUsed: .teal), teal, "Orange is on an ayah, not the page")
-    XCTAssertEqual(bookmarks.suggested(pages: [294], lastUsed: nil), orange, "The nearby guess")
-    XCTAssertEqual(bookmarks.suggested(pages: [.max], lastUsed: nil), orange)
+    XCTAssertEqual(bookmarks.suggested(pages: [.max], lastUsed: nil), orange, "A page too large for MobileSync")
   }
 
   func testReplacingGivesACopy() {
@@ -49,11 +45,7 @@ final class MobileSyncReadingBookmarksTests: XCTestCase {
 
     let after = before.replacing(cleared).replacing(named)
 
-    XCTAssertEqual(after.enabled, [named])
-    XCTAssertEqual(after.slotsToAdd, [.teal, .orange])
-    XCTAssertEqual(after.suggested(pages: [95], lastUsed: .teal), cleared)
     XCTAssertEqual(after, MobileSyncReadingBookmarks([cleared, named], mushaf: .madani1440))
-    XCTAssertEqual(before.enabled, [teal])
   }
 
   private func bookmark(

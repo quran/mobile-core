@@ -376,14 +376,9 @@ mapping.
   Riwayah app builds don't sync. If one did, today's backend rejects these ids, so the change is
   held and never reaches the server; a backend that accepts them but keeps only the page group
   would relabel the page as a 1440 page until it keeps the mushaf id (quran/mobile-sync#354).
-- `readingBookmarks(mushaf)` emits a `ReadingBookmarks`, a read-only object with the rules both apps
-  share: `all` (always three), `enabled` (those with a name or a place, or an empty Teal), both as
-  Teal, Red, Orange, `slotsToAdd` (the colors a new one can take), `suggested(pages, lastUsed)` and
-  `suggested(ayah, lastUsed)` (the one a button there acts on), and `replacing(bookmark)` (a copy, to
-  draw a change before it's saved). A page bookmark is there only for its page, and an ayah bookmark
-  only for its ayah; one elsewhere on the page counts for the nearby guess. The app remembers the
-  last one used and passes it in. The page tables don't cover `WARSH` and `QALOUN`, so there the
-  nearby guess skips ayah bookmarks and isn't made for an ayah.
+- `readingBookmarks(mushaf)` emits a `ReadingBookmarks`, which has the rules both apps share: the
+  bookmarks to show (`enabled`), the colors a new one can take (`slotsToAdd`), and the one a button on
+  a page or an ayah acts on (`suggested`).
 - `addReadingBookmark(slot, name, place)` saves a new bookmark's name and place in one write. It needs a
   name, and throws `ReadingBookmarkInUseException` when the color already has a name or a place.
   `deleteReadingBookmark(slot)` empties both in one write, and does nothing to an empty one;

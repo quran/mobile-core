@@ -6,35 +6,30 @@ import com.quran.shared.persistence.util.fromPlatform
 import com.quran.shared.syncv2.types.Verses
 
 /**
- * The reading bookmarks at one moment, read in one mushaf, and the rules both apps share about them. It never changes:
- * a new save gives a new one.
+ * The reading bookmarks at one moment, read in one mushaf, and the rules both apps share about them. The app remembers
+ * the last bookmark used and passes it in.
  *
- * It keeps no memory of what the reader did: the app remembers the last bookmark used and passes it in.
- *
- * @param bookmarks at most one per slot. A missing slot was never saved: it's empty, with an empty id and the oldest
- *   date.
- * @param mushaf the mushaf the app shows, which page bookmarks are pages of.
+ * @param bookmarks at most one per slot. A missing one was never saved: it's empty, with an empty id and the oldest date.
  */
 class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mushaf) {
 
-    /** All three as Teal, Red, Orange, the empty ones included. */
+    /** All three as Teal, Red, Orange. */
     val all: List<ReadingBookmark> = ORDER.map { slot ->
         bookmarks.firstOrNull { it.slot == slot } ?: neverSavedReadingBookmark(slot)
     }
 
-    /** Those with a name or a place, as Teal, Red, Orange. If there are none, an empty Teal. */
+    /** Those with a name or a place, or an empty Teal when there are none. */
     val enabled: List<ReadingBookmark> = all.filter { it.isInUse }.ifEmpty { all.take(1) }
 
-    /** The colors a new bookmark can take, in the same order. Empty when all three are in use. */
+    /** The colors a new bookmark can take. */
     val slotsToAdd: List<ReadingBookmarkSlot> = all.filterNot { it.isInUse }.map { it.slot }
 
     /**
      * The bookmark a button on [pages], the pages on screen, acts on. The first of these:
-     * 1. a page bookmark on one of [pages]: [lastUsed]'s if it's there, or else the newest. An ayah bookmark on them
-     *   is at another place, so it only counts for the guess;
+     * 1. a page bookmark on one of [pages]: [lastUsed]'s if it's there, or else the newest;
      * 2. [lastUsed]'s, even when it's empty, so one the reader just cleared stays on offer;
      * 3. the nearby guess: the newest one on [pages], ayah bookmarks included, or else the closest one behind the
-     *   first page, when it's a clear choice;
+     *   first page, when the next one behind is clearly further;
      * 4. the most recently changed one with a place;
      * 5. the first of [enabled].
      */
@@ -42,8 +37,7 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
         suggested(lastUsed, guessPages = pages) { it is PageReadingBookmark && pageOf(it) in pages }
 
     /**
-     * The bookmark a button on [ayah] acts on, chosen as for pages. Only a bookmark on that very ayah is there; one
-     * elsewhere on its page counts for the guess, after [lastUsed]'s.
+     * The bookmark a button on [ayah] acts on, chosen as for pages, but step 1 takes only a bookmark on that very ayah.
      *
      * [Mushaf.WARSH] and [Mushaf.QALOUN] have no page tables to tell an ayah's page, so there is no guess for an ayah
      * in them, and the guess for pages skips ayah bookmarks.
@@ -76,10 +70,7 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
             ?: enabled.first()
     }
 
-    /**
-     * The guess both apps make (quran_android's `ReadingBookmarkSelector`): the newest one on [pages], or else the
-     * closest one behind the first of them when the next one behind is clearly further.
-     */
+    /** The same guess as quran_android's `ReadingBookmarkSelector`. */
     private fun nearby(pages: List<Int>, placed: List<ReadingBookmark>): ReadingBookmark? {
         val firstPage = pages.firstOrNull() ?: return null
         placed.filter { pageOf(it) in pages }.newest()?.let { return it }
@@ -109,7 +100,7 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
     }
 
     private companion object {
-        /** The order lists show them in, and new ones are added in. */
+        /** The order apps show them in. */
         val ORDER = listOf(ReadingBookmarkSlot.TEAL, ReadingBookmarkSlot.RED, ReadingBookmarkSlot.ORANGE)
     }
 }
@@ -121,5 +112,5 @@ private val ReadingBookmark.isPlaced: Boolean get() = this !is EmptyReadingBookm
 
 private val ReadingBookmark.isInUse: Boolean get() = isPlaced || !name?.trimLikeServer().isNullOrEmpty()
 
-/** The most recently changed; between equal times, the first in the list's order. */
+/** Between equal times, the first in the list. */
 private fun List<ReadingBookmark>.newest(): ReadingBookmark? = maxByOrNull { it.lastUpdated.fromPlatform() }

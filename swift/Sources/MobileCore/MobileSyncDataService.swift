@@ -36,8 +36,7 @@ public struct MobileSyncDataService: @unchecked Sendable {
     sequence(asyncSequence(for: service.highlights)) { $0.compactMap(MobileSyncAyahHighlight.init) }
   }
 
-  /// The reading bookmarks, after every change. ``MobileSyncReadingBookmarks`` answers which to show, which colors
-  /// are free, and which to offer.
+  /// The reading bookmarks, after every change.
   /// Page bookmarks are pages of `mushaf`, the mushaf the app shows, mapped from whichever mushaf they were set
   /// in. A page `mushaf` can't show comes back ``MobileSyncReadingBookmark/Placement/unplaced``.
   public func readingBookmarksSequence(mushaf: MobileSyncMushaf)
