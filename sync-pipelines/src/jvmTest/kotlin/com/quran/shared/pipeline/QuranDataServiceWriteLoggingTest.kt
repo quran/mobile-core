@@ -6,7 +6,9 @@ import com.quran.shared.logging.MobileSyncLogSeverity
 import com.quran.shared.logging.MobileSyncLogging
 import com.quran.shared.persistence.DuplicateCollectionNameException
 import com.quran.shared.persistence.MobileSyncDatabase
+import com.quran.shared.persistence.ReadingBookmarkInUseException
 import com.quran.shared.persistence.TextLengthLimitException
+import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.repository.PersistenceResetRepositoryImpl
 import com.quran.shared.persistence.repository.bookmark.repository.BookmarksRepositoryImpl
 import com.quran.shared.persistence.repository.collection.repository.CollectionsRepositoryImpl
@@ -122,6 +124,19 @@ class QuranDataServiceWriteLoggingTest {
         assertEquals(syncsAfterFirstAdd, syncClient.localDataUpdatedCount)
         val names = service.collectionsWithBookmarks.first().map { it.collection }.filterNot { it.isDefault }.map { it.name }
         assertEquals(listOf("Tafsir"), names)
+    }
+
+    @Test
+    fun `adding a reading bookmark to a color in use logs at info without its name`() = runTest(dispatcher) {
+        service.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", null)
+
+        assertFailsWith<ReadingBookmarkInUseException> { service.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Review", null) }
+
+        assertEquals(
+            Entry(MobileSyncLogSeverity.INFO, "Failed to add reading bookmark: ReadingBookmarkInUseException"),
+            failure("Failed to add reading bookmark")
+        )
+        assertFalse(logged().any { "Khatmah" in it.message || "Review" in it.message })
     }
 
     @Test

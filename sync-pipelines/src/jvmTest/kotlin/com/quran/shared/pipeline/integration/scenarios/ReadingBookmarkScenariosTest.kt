@@ -283,4 +283,100 @@ class ReadingBookmarkScenariosTest {
         assertEquals(synced, phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
         assertConverged(ALICE, phone)
     }
+
+    @Test
+    fun `RB-15 adding, deleting and adding back each reach the other device as one update`() = syncScenario {
+        val (phone, tablet) = signedIn("phone", "tablet")
+        val place = ReadingBookmarkPlace.Page(300, Mushaf.MADANI_1440)
+
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.RED, " Khatmah ", place)
+        val addition = phone.syncNow()
+        listOf(addition, tablet.syncNow()).forEach(::assertSucceeded)
+
+        assertEquals(listOf("Khatmah", "page", "300"), listOf("name", "type", "key").map(addition.accepted.single()::data))
+        val onTablet = tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
+        assertEquals(Triple(ReadingBookmarkSlot.RED, "Khatmah", place), Triple(onTablet.slot, onTablet.name, onTablet.place))
+
+        phone.data.deleteReadingBookmark(ReadingBookmarkSlot.RED)
+        val deletion = phone.syncNow()
+        listOf(deletion, tablet.syncNow()).forEach(::assertSucceeded)
+
+        val sent = deletion.accepted.single()
+        assertEquals("UPDATE", sent.type, "a DELETE would reset the slot's timestamps")
+        assertEquals(listOf(null, null, null), listOf("name", "type", "key").map(sent::data))
+        assertEquals(ReadingBookmarkSlot.entries.toSet(), tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().slotsToAdd.toSet())
+
+        tablet.data.addReadingBookmark(ReadingBookmarkSlot.RED, "Khatmah", place)
+        val restored = tablet.syncNow()
+        listOf(restored, phone.syncNow()).forEach(::assertSucceeded)
+
+        assertEquals(1, restored.accepted.size)
+        val onPhone = phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
+        assertEquals("Khatmah" to place, onPhone.name to onPhone.place)
+        assertConverged(ALICE, phone, tablet)
+    }
+
+    /** The name and the place merge apart: the later move wins the place, and nothing brings the name back. */
+    @Test
+    fun `RB-16 a delete here while another device moves it later keeps the move without the name`() = syncScenario {
+        val (phone, tablet) = signedIn("phone", "tablet")
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10), at(0))
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.RED, "Review", ReadingBookmarkPlace.Ayah(18, 10), at(0))
+        syncUntilQuiescent(phone, tablet)
+
+        phone.data.deleteReadingBookmark(ReadingBookmarkSlot.TEAL, at(1_000))
+        tablet.data.setAyahReadingBookmark(ReadingBookmarkSlot.TEAL, 36, 1, at(2_000))
+        tablet.data.setAyahReadingBookmark(ReadingBookmarkSlot.RED, 36, 1, at(1_000))
+        phone.data.deleteReadingBookmark(ReadingBookmarkSlot.RED, at(2_000))
+        syncUntilQuiescent(phone, tablet)
+
+        listOf(phone, tablet).forEach {
+            val bookmark = it.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
+            assertEquals(ReadingBookmarkSlot.TEAL to ReadingBookmarkPlace.Ayah(36, 1), bookmark.slot to bookmark.place, it.name)
+            assertEquals(null, bookmark.name, it.name)
+        }
+        assertConverged(ALICE, phone, tablet)
+    }
+
+    @Test
+    fun `RB-17 a delete during an in-flight sync isn't lost`() = syncScenario {
+        val (phone) = signedIn("phone")
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10), at(0))
+        syncUntilQuiescent(phone)
+        web(ALICE).setAyahReadingBookmark(1, 36, 1, times = ClientTimes(T0 + 1_000, T0 + 1_000))
+        // Something to push, so the run has a POST to hold after its GET.
+        phone.data.addNote("Pushed while the slot is deleted", 1, 1, 1, 7)
+        val gate = server.faults.blockPost { it.carries("NOTE") }
+
+        assertSucceeded(phone.syncWhileHeld(gate) { phone.data.deleteReadingBookmark(ReadingBookmarkSlot.TEAL, at(2_000)) })
+        syncUntilQuiescent(phone)
+
+        val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
+        assertEquals(false to null, slot.isPlaced to slot.name)
+        assertEquals(ReadingBookmarkSlot.entries.toSet(), phone.data.readingBookmarks(Mushaf.MADANI_1440).first().slotsToAdd.toSet())
+        assertConverged(ALICE, phone)
+    }
+
+    /** What Undo does right after a delete. */
+    @Test
+    fun `RB-18 a bookmark added back while its delete is being sent isn't lost`() = syncScenario {
+        val (phone) = signedIn("phone")
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10), at(0))
+        syncUntilQuiescent(phone)
+        phone.data.deleteReadingBookmark(ReadingBookmarkSlot.TEAL, at(1_000))
+        val gate = server.faults.blockPost { it.carries("READING_BOOKMARK") }
+
+        assertSucceeded(
+            phone.syncWhileHeld(gate) {
+                phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10), at(2_000))
+            }
+        )
+        syncUntilQuiescent(phone)
+
+        val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
+        assertEquals(Triple("Khatmah", 18, 10), Triple(slot.name, slot.key, slot.verse))
+        val onPhone = phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
+        assertEquals("Khatmah" to ReadingBookmarkPlace.Ayah(18, 10), onPhone.name to onPhone.place)
+        assertConverged(ALICE, phone)
+    }
 }

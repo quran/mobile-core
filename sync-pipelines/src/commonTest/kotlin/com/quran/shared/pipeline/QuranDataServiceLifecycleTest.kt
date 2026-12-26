@@ -1569,6 +1569,14 @@ private class ServiceReadingBookmarksRepository :
         timestamp: PlatformDateTime
     ): ReadingBookmark =
         ReadingBookmark("reading-$slot", slot, name = null, place = null, timestamp)
+    override suspend fun addReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        name: String,
+        place: ReadingBookmarkPlace?,
+        timestamp: PlatformDateTime
+    ): ReadingBookmark = ReadingBookmark("reading-$slot", slot, name, place, timestamp)
+    override suspend fun deleteReadingBookmark(slot: ReadingBookmarkSlot, timestamp: PlatformDateTime): ReadingBookmark =
+        ReadingBookmark("reading-$slot", slot, name = null, place = null, timestamp)
 }
 
 private data class CollectionUpdateCall(

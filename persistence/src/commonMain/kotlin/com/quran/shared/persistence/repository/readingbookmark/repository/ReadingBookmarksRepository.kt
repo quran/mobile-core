@@ -2,6 +2,7 @@ package com.quran.shared.persistence.repository.readingbookmark.repository
 
 import com.quran.shared.persistence.model.Mushaf
 import com.quran.shared.persistence.model.ReadingBookmark
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.model.ReadingBookmarks
 import com.quran.shared.persistence.util.PlatformDateTime
@@ -66,4 +67,17 @@ interface ReadingBookmarksRepository {
 
     @NativeCoroutines
     suspend fun clearReadingBookmark(slot: ReadingBookmarkSlot, timestamp: PlatformDateTime): ReadingBookmark
+
+    /** Gives an empty [slot] a [name] and a [place], or no place yet, in one write. */
+    @NativeCoroutines
+    suspend fun addReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        name: String,
+        place: ReadingBookmarkPlace?,
+        timestamp: PlatformDateTime
+    ): ReadingBookmark
+
+    /** Empties [slot]'s name and place in one write. An empty slot isn't written. */
+    @NativeCoroutines
+    suspend fun deleteReadingBookmark(slot: ReadingBookmarkSlot, timestamp: PlatformDateTime): ReadingBookmark
 }

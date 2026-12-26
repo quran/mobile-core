@@ -103,13 +103,16 @@ for try await bookmarks in data.readingBookmarksSequence(mushaf: .madani1440) {
 The app remembers the last one used and passes it in. `replacing(_:)` gives a copy with one bookmark changed, to draw a
 change before it's saved.
 
+`addReadingBookmark(slot:name:place:)` saves a name and a place in one write, and `deleteReadingBookmark(slot:)`
+empties both; `clearReadingBookmark(slot:)` keeps the name.
+
 `MobileSyncDataService` also covers updating and deleting notes and collections, removing collection bookmarks
 and highlights, renaming and clearing reading bookmarks, adding and updating reading sessions, and importing local
 data (`importData(_:deleteExisting:trackHistory:)`). Calls that create, add, set, update, rename or clear take a
 `timestamp` that defaults to now. Calls throw `CancellationError`,
 `MobileSyncTextLengthLimitError`, the collection errors (`MobileSyncReadOnlyCollectionError`,
 `MobileSyncDuplicateCollectionNameError`, `MobileSyncReservedCollectionNameError`) documented on each
-collection write, or `MobileSyncDataError`.
+collection write, `MobileSyncReadingBookmarkInUseError`, or `MobileSyncDataError`.
 
 Sync activity, for a "Sync now" button, "Last synced", a sync log, or a sign-out warning:
 

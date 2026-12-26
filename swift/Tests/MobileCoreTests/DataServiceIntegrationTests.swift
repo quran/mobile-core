@@ -104,6 +104,49 @@ final class DataServiceIntegrationTests: XCTestCase {
     XCTAssertEqual(stored?.all, [renamed, named, cleared])
   }
 
+  func testAddAndDeleteReadingBookmark() async throws {
+    let service = database.quranDataService
+    let page = try await service.addReadingBookmark(
+      slot: .teal, name: " Khatmah ", place: .page(537, mushaf: .indopak15Lines), timestamp: date(100))
+    let ayah = try await service.addReadingBookmark(slot: .red, name: "Review", place: .ayah(sura: 2, ayah: 255))
+    let unplaced = try await service.addReadingBookmark(slot: .orange, name: "Tafsir", place: nil)
+
+    XCTAssertEqual(
+      page,
+      MobileSyncReadingBookmark(
+        id: page.id, slot: .teal, name: "Khatmah", place: .page(537, mushaf: .indopak15Lines),
+        lastUpdated: date(100)))
+    XCTAssertEqual(ayah.place, .ayah(sura: 2, ayah: 255))
+    XCTAssertNil(unplaced.place)
+    do {
+      _ = try await service.addReadingBookmark(slot: .red, name: "Listening", place: nil)
+      XCTFail("Expected a color in use to throw")
+    } catch let error as MobileSyncReadingBookmarkInUseError {
+      XCTAssertEqual(error.slot, .red)
+    }
+
+    let deleted = try await service.deleteReadingBookmark(slot: .teal, timestamp: date(200))
+
+    XCTAssertEqual(
+      deleted,
+      MobileSyncReadingBookmark(id: page.id, slot: .teal, name: nil, place: nil, lastUpdated: date(200)))
+  }
+
+  func testAddReadingBookmarkRefusesABlankNameAndAPageTooLargeForMobileSync() async throws {
+    let service = database.quranDataService
+    do {
+      _ = try await service.addReadingBookmark(slot: .teal, name: " ", place: nil)
+      XCTFail("Expected a blank name to throw")
+    } catch let error as MobileSyncTextLengthLimitError {
+      XCTAssertEqual(error.field, .readingBookmarkName)
+      XCTAssertEqual(error.bound, .tooShort)
+    }
+    do {
+      _ = try await service.addReadingBookmark(slot: .teal, name: "Khatmah", place: .page(.max, mushaf: .madani1440))
+      XCTFail("Expected page Int.max to throw")
+    } catch MobileSyncDataError.invalidArgument {}
+  }
+
   func testReadingSessions() async throws {
     let first = try await database.quranDataService.addReadingSession(sura: 2, ayah: 1, timestamp: date(100))
     let moved = try await database.quranDataService.updateReadingSession(id: first.id, sura: 3, ayah: 1, timestamp: date(200))
