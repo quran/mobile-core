@@ -165,6 +165,12 @@ extension MobileSyncReadingBookmarkPlace {
       ReadingBookmarkPlacePage(page: Int32(clamping: page), mushaf: mushaf.kotlinMushaf)
     }
   }
+
+  /// `nil` for a number too large for MobileSync, which ``kotlinPlace`` clamps, so it doesn't map back.
+  var exactKotlinPlace: (any ReadingBookmarkPlace)? {
+    let place = kotlinPlace
+    return Self(place) == self ? place : nil
+  }
 }
 
 extension MobileSyncReadingBookmarks {

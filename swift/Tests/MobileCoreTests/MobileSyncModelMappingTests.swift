@@ -129,9 +129,9 @@ final class MobileSyncModelMappingTests: XCTestCase {
       ],
       highlights: [MobileSyncImportHighlight(sura: 2, ayah: 1, color: .yellow, lastUpdated: date(40))],
       readingBookmarks: [
-        MobileSyncImportReadingBookmark(slot: .teal, placement: .ayah(sura: 36, ayah: 1), lastUpdated: date(50)),
+        MobileSyncImportReadingBookmark(slot: .teal, place: .ayah(sura: 36, ayah: 1), lastUpdated: date(50)),
         MobileSyncImportReadingBookmark(
-          slot: .red, placement: .page(537, mushaf: .indopak15Lines), lastUpdated: date(60), name: "Review"),
+          slot: .red, place: .page(537, mushaf: .indopak15Lines), lastUpdated: date(60), name: "Review"),
       ]
     )
 
@@ -153,17 +153,20 @@ final class MobileSyncModelMappingTests: XCTestCase {
           ImportAyahHighlight(sura: 2, ayah: 1, color: .yellow, lastUpdated: date(40), createdAt: nil)
         ],
         readingBookmarks: [
-          ImportReadingBookmark.Ayah(sura: 36, ayah: 1, lastUpdated: date(50), slot: .teal, name: nil),
-          ImportReadingBookmark.Page(
-            page: 537, mushaf: .indopak15Lines, lastUpdated: date(60), slot: .red, name: "Review"),
+          ImportReadingBookmark(
+            slot: .teal, place: ReadingBookmarkPlaceAyah(sura: 36, ayah: 1), lastUpdated: date(50), name: nil),
+          ImportReadingBookmark(
+            slot: .red, place: ReadingBookmarkPlacePage(page: 537, mushaf: .indopak15Lines), lastUpdated: date(60),
+            name: "Review"),
         ]
       )
     )
   }
 
-  func testSkipsImportedPagesTooLargeForMobileSync() {
+  func testSkipsImportedPlacesTooLargeForMobileSync() {
     let data = MobileSyncImportData(readingBookmarks: [
-      MobileSyncImportReadingBookmark(slot: .teal, placement: .page(.max, mushaf: .madani1440), lastUpdated: date(10))
+      MobileSyncImportReadingBookmark(slot: .teal, place: .page(.max, mushaf: .madani1440), lastUpdated: date(10)),
+      MobileSyncImportReadingBookmark(slot: .red, place: .ayah(sura: 2, ayah: .max), lastUpdated: date(10)),
     ])
 
     XCTAssertEqual(data.kotlinData.readingBookmarks, [])

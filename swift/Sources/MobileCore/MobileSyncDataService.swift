@@ -362,7 +362,7 @@ public struct MobileSyncDataService: @unchecked Sendable {
     }
   }
 
-  /// Removes a slot's placement and keeps its name.
+  /// Removes a slot's place and keeps its name.
   public func clearReadingBookmark(
     slot: MobileSyncReadingBookmarkSlot,
     timestamp: Date = Date()
@@ -385,9 +385,8 @@ public struct MobileSyncDataService: @unchecked Sendable {
     place: MobileSyncReadingBookmarkPlace?,
     timestamp: Date = Date()
   ) async throws -> MobileSyncReadingBookmark {
-    let kotlinPlace = place?.kotlinPlace
-    // A number too large for MobileSync was clamped, so it doesn't map back.
-    if let place, kotlinPlace.flatMap(MobileSyncReadingBookmarkPlace.init) != place {
+    let kotlinPlace = place?.exactKotlinPlace
+    if let place, kotlinPlace == nil {
       throw MobileSyncDataError.invalidArgument(underlying: PlaceOutOfRangeError(place: place))
     }
     return try await bridgingReadingBookmark {
