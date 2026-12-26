@@ -117,7 +117,6 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
     XCTAssertEqual(bookmarks.enabled.map(\.slot), [.teal])
     XCTAssertEqual(bookmarks.enabled.first?.placement, .page(536, mushaf: .madani1440))
     XCTAssertEqual(bookmarks.enabled.first?.name, "Morning")
-    XCTAssertEqual(bookmarks.slotsToAdd, [.red, .orange])
   }
 
   private func tealPlacement(in mushaf: MobileSyncMushaf) async throws

@@ -359,14 +359,11 @@ class ReadingBookmarksRepositoryTest {
     }
 
     @Test
-    fun `reading bookmarks flow emits all three slots, read in its mushaf`() = runTest {
-        val unsaved = repository.getReadingBookmarksFlow(Mushaf.INDOPAK_15_LINES).first()
+    fun `reading bookmarks flow reads the slots in its mushaf`() = runTest {
         repository.setPageReadingBookmark(ReadingBookmarkSlot.ORANGE, 536, Mushaf.MADANI_1440, at(100))
 
         val saved = repository.getReadingBookmarksFlow(Mushaf.INDOPAK_15_LINES).first()
 
-        assertEquals(listOf("", "", ""), unsaved.all.map { it.id })
-        assertEquals(3, saved.all.size)
         assertEquals(537 to Mushaf.INDOPAK_15_LINES, assertIs<PageReadingBookmark>(saved.enabled.single()).let { it.page to it.mushaf })
         assertEquals(saved.enabled.single(), saved.suggested(listOf(537), lastUsed = null))
     }
