@@ -2,7 +2,8 @@ package com.quran.shared.syncv2.types
 
 /**
  * Verse counts per sura, for local validation (the server rejects verses that don't exist: 422, or 500 for a note range).
- * Public for `persistence`, whose bulk removals leave alone the stored verses the server would refuse to delete.
+ * Public for `persistence`, whose bulk removals leave alone the stored verses the server would refuse to delete, and
+ * whose page tables number verses with [idOf].
  */
 object Verses {
     private val counts = intArrayOf(
@@ -14,4 +15,7 @@ object Verses {
     )
 
     fun exists(sura: Int, ayah: Int): Boolean = sura in 1..114 && ayah in 1..counts[sura - 1]
+
+    /** The verse's number counted through the suras, 1 to 6236; null for a verse that doesn't exist. */
+    fun idOf(sura: Int, ayah: Int): Int? = if (exists(sura, ayah)) counts.take(sura - 1).sum() + ayah else null
 }

@@ -5,3 +5,6 @@ import kotlin.time.Instant
 expect class PlatformDateTime
 expect fun PlatformDateTime.fromPlatform(): Instant
 expect fun Instant.toPlatform(): PlatformDateTime
+
+/** The oldest date the platform names. */
+internal expect fun distantPastPlatformDateTime(): PlatformDateTime
