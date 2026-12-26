@@ -385,13 +385,9 @@ public struct MobileSyncDataService: @unchecked Sendable {
     place: MobileSyncReadingBookmarkPlace?,
     timestamp: Date = Date()
   ) async throws -> MobileSyncReadingBookmark {
-    let kotlinPlace = place?.exactKotlinPlace
-    if let place, kotlinPlace == nil {
-      throw MobileSyncDataError.invalidArgument(underlying: PlaceOutOfRangeError(place: place))
-    }
-    return try await bridgingReadingBookmark {
+    try await bridgingReadingBookmark {
       try await asyncFunction(
-        for: service.addReadingBookmark(slot: slot.kotlinSlot, name: name, place: kotlinPlace, timestamp: timestamp)
+        for: service.addReadingBookmark(slot: slot.kotlinSlot, name: name, place: place?.kotlinPlace, timestamp: timestamp)
       )
     }
   }
@@ -476,9 +472,4 @@ struct UnknownValueError: Error {
 /// A page number too large for MobileSync, so no mushaf has it.
 struct PageOutOfRangeError: Error {
   let page: Int
-}
-
-/// A place with a number too large for MobileSync, so no mushaf has it.
-struct PlaceOutOfRangeError: Error {
-  let place: MobileSyncReadingBookmarkPlace
 }
