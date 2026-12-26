@@ -41,50 +41,34 @@ public struct MobileSyncReadingBookmark: Hashable, Sendable {
   }
 }
 
-/// The reading bookmarks at one moment, read in one mushaf, and the rules both apps share about them. It never
-/// changes: a new save gives a new one.
-///
-/// It keeps no memory of what the reader did: the app remembers the last bookmark used and passes it in.
+/// The reading bookmarks at one moment, read in one mushaf. Kotlin's `ReadingBookmarks` has the rules in full.
 public struct MobileSyncReadingBookmarks: Hashable, Sendable {
   // Kotlin objects aren't Sendable; this one never changes.
   nonisolated(unsafe) private let bookmarks: ReadingBookmarks
 
-  /// All three as teal, red, orange, the empty ones included. One that was never saved has an empty `id` and
-  /// `Date.distantPast`.
+  /// All three as teal, red, orange. One that was never saved has an empty `id` and `Date.distantPast`.
   public let all: [MobileSyncReadingBookmark]
 
-  /// Those with a name or a place, as teal, red, orange. If there are none, an empty teal.
+  /// Those with a name or a place, or an empty teal when there are none.
   public let enabled: [MobileSyncReadingBookmark]
 
-  /// The colors a new bookmark can take, in the same order. Empty when all three are in use.
+  /// The colors a new bookmark can take.
   public let slotsToAdd: [MobileSyncReadingBookmarkSlot]
 
-  /// - Parameters:
-  ///   - bookmarks: At most one per slot. A missing slot was never saved.
-  ///   - mushaf: The mushaf the app shows, which page bookmarks are pages of.
+  /// Takes at most one bookmark per slot; a missing one was never saved.
   public init(_ bookmarks: [MobileSyncReadingBookmark], mushaf: MobileSyncMushaf) {
     self.init(ReadingBookmarks(bookmarks: bookmarks.map(\.kotlinBookmark), mushaf: mushaf.kotlinMushaf))
   }
 
-  /// The bookmark a button on `pages`, the pages on screen, acts on. The first of these:
-  /// 1. a page bookmark on one of `pages`: `lastUsed`'s if it's there, or else the newest. An ayah bookmark on them is
-  ///    at another place, so it only counts for the guess;
-  /// 2. `lastUsed`'s, even when it's empty, so one the reader just cleared stays on offer;
-  /// 3. the nearby guess: the newest one on `pages`, ayah bookmarks included, or else the closest one behind the first
-  ///    page, when it's a clear choice;
-  /// 4. the most recently changed one with a place;
-  /// 5. the first of ``enabled``.
+  /// The bookmark a button on `pages`, the pages on screen, acts on: one already there, or else `lastUsed`'s, even
+  /// when it's empty, or else a guess.
   public func suggested(pages: [Int], lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
     Self.known(
       bookmarks.suggested(
         pages: pages.map { KotlinInt(int: Int32(clamping: $0)) }, lastUsed: lastUsed?.kotlinSlot))
   }
 
-  /// The bookmark a button on an ayah acts on, chosen as for pages. Only a bookmark on that very ayah is there; one
-  /// elsewhere on its page counts for the guess, after `lastUsed`'s.
-  ///
-  /// In ``MobileSyncMushaf/warsh`` and ``MobileSyncMushaf/qaloun`` MobileSync can't tell an ayah's page, so there is no
-  /// guess for an ayah, and the guess for pages skips ayah bookmarks.
+  /// The bookmark a button on an ayah acts on, chosen as for pages.
   public func suggested(sura: Int, ayah: Int, lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
     Self.known(
       bookmarks.suggested(
@@ -190,7 +174,7 @@ extension MobileSyncReadingBookmarks {
     slotsToAdd = bookmarks.slotsToAdd.compactMap(MobileSyncReadingBookmarkSlot.init)
   }
 
-  /// The slots, kinds and mushafs are fixed when the package is built, and the tests map every one.
+  /// The slots, kinds and mushafs are fixed when the package is built.
   private static func known(_ bookmark: any ReadingBookmark) -> MobileSyncReadingBookmark {
     guard let known = MobileSyncReadingBookmark(bookmark) else {
       preconditionFailure("Unknown reading bookmark \(type(of: bookmark))")

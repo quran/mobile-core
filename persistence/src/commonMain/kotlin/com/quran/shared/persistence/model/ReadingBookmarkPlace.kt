@@ -1,6 +1,5 @@
 package com.quran.shared.persistence.model
 
-/** A place a reading bookmark can hold, in the app's own terms. */
 sealed interface ReadingBookmarkPlace {
     data class Ayah(val sura: Int, val ayah: Int) : ReadingBookmarkPlace
 

@@ -268,7 +268,7 @@ class QuranDataService internal constructor(
 
     /**
      * Flow of the reading bookmarks, page bookmarks as pages of [mushaf], the mushaf the app shows, mapped from whichever
-     * mushaf they were set in. [ReadingBookmarks] answers which to show, which colors are free, and which to offer.
+     * mushaf they were set in.
      */
     @NativeCoroutines
     fun readingBookmarks(mushaf: Mushaf): Flow<ReadingBookmarks> = readingBookmarksRepository.getReadingBookmarksFlow(mushaf)
