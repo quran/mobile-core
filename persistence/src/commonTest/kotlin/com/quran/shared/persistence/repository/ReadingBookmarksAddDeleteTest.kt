@@ -36,7 +36,7 @@ class ReadingBookmarksAddDeleteTest {
     }
 
     @Test
-    fun `adding saves a trimmed name with an ayah, a page or no place`() = runTest {
+    fun `adding saves a trimmed name with an ayah or a page or no place`() = runTest {
         val page = repository.addReadingBookmark(TEAL, " Khatmah \n", ReadingBookmarkPlace.Page(537, Mushaf.INDOPAK_15_LINES), at(100))
         val ayah = repository.addReadingBookmark(RED, "Review", ReadingBookmarkPlace.Ayah(2, 255), at(100))
         val unplaced = repository.addReadingBookmark(ORANGE, "Tafsir", null, at(100))
@@ -79,7 +79,7 @@ class ReadingBookmarksAddDeleteTest {
     }
 
     @Test
-    fun `deleting empties the name and the place, and the same one can be added back`() = runTest {
+    fun `deleting empties the name and the place and the same one can be added back`() = runTest {
         val place = ReadingBookmarkPlace.Page(300, Mushaf.MADANI_1440)
         val added = repository.addReadingBookmark(TEAL, "Khatmah", place, at(100))
 
@@ -106,7 +106,7 @@ class ReadingBookmarksAddDeleteTest {
 
     /** The app shows such a slot as empty and offers it, so an add must take it. */
     @Test
-    fun `a surah set on the web doesn't hold its color, and stays until a place replaces it`() = runTest {
+    fun `a surah set on the web doesn't hold its color and stays until a place replaces it`() = runTest {
         database.synced.readingBookmarksQueries.insert(1, null, "surah", 18, null, 5, null, 50, 100)
         database.synced.readingBookmarksQueries.insert(2, null, "surah", 18, null, 5, null, 50, 100)
         assertEquals(listOf(TEAL, RED, ORANGE), repository.getReadingBookmarks(Mushaf.MADANI_1440).slotsToAdd)
