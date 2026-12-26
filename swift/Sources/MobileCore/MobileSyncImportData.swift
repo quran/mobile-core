@@ -229,17 +229,14 @@ extension MobileSyncImportData {
           createdAt: $0.createdAt
         )
       },
-      readingBookmarks: readingBookmarks.compactMap(\.kotlinBookmark)
+      readingBookmarks: readingBookmarks.map(\.kotlinBookmark)
     )
   }
 }
 
 extension MobileSyncImportReadingBookmark {
-  /// `nil` for a place with a number too large for MobileSync, which no mushaf has, so the import skips it.
-  var kotlinBookmark: ImportReadingBookmark? {
-    place.exactKotlinPlace.map {
-      ImportReadingBookmark(slot: slot.kotlinSlot, place: $0, lastUpdated: lastUpdated, name: name)
-    }
+  var kotlinBookmark: ImportReadingBookmark {
+    ImportReadingBookmark(slot: slot.kotlinSlot, place: place.kotlinPlace, lastUpdated: lastUpdated, name: name)
   }
 }
 
