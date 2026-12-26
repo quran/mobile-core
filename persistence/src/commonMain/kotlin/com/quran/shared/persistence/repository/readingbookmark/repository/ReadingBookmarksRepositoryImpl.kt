@@ -44,11 +44,11 @@ class ReadingBookmarksRepositoryImpl(
 
     private val store = ReadingBookmarkStore(database)
 
-    override suspend fun getReadingBookmarks(mushaf: Mushaf): List<ReadingBookmark> =
-        withContext(Dispatchers.IO) { store.all().mapNotNull { it.toReadingBookmark(mushaf) } }
+    override suspend fun getReadingBookmarks(mushaf: Mushaf): ReadingBookmarks =
+        withContext(Dispatchers.IO) { ReadingBookmarks(store.all().mapNotNull { it.toReadingBookmark(mushaf) }, mushaf) }
 
     override fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<ReadingBookmarks> =
-        database.readingBookmarksQueries.all().asFlow().map { ReadingBookmarks(getReadingBookmarks(mushaf), mushaf) }
+        database.readingBookmarksQueries.all().asFlow().map { getReadingBookmarks(mushaf) }
 
     override suspend fun setAyahReadingBookmark(slot: ReadingBookmarkSlot, sura: Int, ayah: Int): ReadingBookmark =
         setAyahReadingBookmark(slot, sura, ayah, currentPlatformDateTime())
