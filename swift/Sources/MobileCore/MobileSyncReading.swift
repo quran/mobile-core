@@ -74,9 +74,11 @@ public struct MobileSyncReadingBookmarks: Hashable, Sendable {
   }
 
   /// The bookmark a button on `pages`, the pages on screen, acts on. The first of these:
-  /// 1. one on `pages`, a page bookmark or an ayah bookmark: `lastUsed`'s if it's there, or else the newest;
+  /// 1. a page bookmark on one of `pages`: `lastUsed`'s if it's there, or else the newest. An ayah bookmark on them is
+  ///    at another place, so it only counts for the guess;
   /// 2. `lastUsed`'s, even when it's empty, so one the reader just cleared stays on offer;
-  /// 3. the closest one behind the first page, when it's a clear choice;
+  /// 3. the nearby guess: the newest one on `pages`, ayah bookmarks included, or else the closest one behind the first
+  ///    page, when it's a clear choice;
   /// 4. the most recently changed one with a place;
   /// 5. the first of ``enabled``.
   public func suggested(pages: [Int], lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
@@ -89,7 +91,7 @@ public struct MobileSyncReadingBookmarks: Hashable, Sendable {
   /// elsewhere on its page counts for the guess, after `lastUsed`'s.
   ///
   /// In ``MobileSyncMushaf/warsh`` and ``MobileSyncMushaf/qaloun`` MobileSync can't tell an ayah's page, so there is no
-  /// guess for an ayah, and ayah bookmarks aren't matched to pages.
+  /// guess for an ayah, and the guess for pages skips ayah bookmarks.
   public func suggested(sura: Int, ayah: Int, lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
     Self.known(
       bookmarks.suggested(
