@@ -69,13 +69,14 @@ final class MobileSyncModelMappingTests: XCTestCase {
   }
 
   func testMapsPageReadingBookmarksWithTheirMushaf() {
-    let bookmark = PageReadingBookmark(
-      page: 255, mushaf: .indopak15Lines, lastUpdated: date(10), id: "3", slot: .orange, name: "Study")
+    let bookmark = ReadingBookmark(
+      id: "3", slot: .orange, name: "Study", place: ReadingBookmarkPlacePage(page: 255, mushaf: .indopak15Lines),
+      lastUpdated: date(10))
 
     XCTAssertEqual(
       MobileSyncReadingBookmark(bookmark),
       MobileSyncReadingBookmark(
-        id: "3", slot: .orange, placement: .page(255, mushaf: .indopak15Lines), name: "Study", lastUpdated: date(10)))
+        id: "3", slot: .orange, name: "Study", place: .page(255, mushaf: .indopak15Lines), lastUpdated: date(10)))
   }
 
   func testMapsEveryKotlinMushafBothWays() throws {
@@ -100,8 +101,11 @@ final class MobileSyncModelMappingTests: XCTestCase {
     }
   }
 
-  func testDropsReadingBookmarksOfUnknownKinds() {
-    XCTAssertNil(MobileSyncReadingBookmark(UnknownReadingBookmark()))
+  func testDropsReadingBookmarksAtUnknownKindsOfPlace() {
+    XCTAssertNil(
+      MobileSyncReadingBookmark(
+        ReadingBookmark(
+          id: "1", slot: .teal, name: nil, place: UnknownReadingBookmarkPlace(), lastUpdated: date(10))))
   }
 
   func testMapsEveryKotlinReadingBookmarkSlotBothWays() throws {
@@ -201,10 +205,5 @@ final class MobileSyncModelMappingTests: XCTestCase {
   }
 }
 
-/// A reading bookmark kind a newer MobileSync could add.
-private final class UnknownReadingBookmark: NSObject, ReadingBookmark {
-  let id = "1"
-  let lastUpdated = Date(timeIntervalSince1970: 10)
-  let name: String? = nil
-  let slot = ReadingBookmarkSlot.teal
-}
+/// A kind of place a newer MobileSync could add.
+private final class UnknownReadingBookmarkPlace: NSObject, ReadingBookmarkPlace {}

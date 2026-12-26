@@ -113,7 +113,7 @@ final class PersistenceImportIntegrationTests: XCTestCase {
     let iterator = database.quranDataService.readingBookmarksSequence(mushaf: .madani1440).makeAsyncIterator()
     let bookmarks = try await iterator.next()
     let stored = try XCTUnwrap(bookmarks?.all.first { $0.slot == .teal })
-    XCTAssertEqual(stored.placement, .page(42, mushaf: .madani1440))
+    XCTAssertEqual(stored.place, .page(42, mushaf: .madani1440))
     XCTAssertEqual(stored.name, "Morning")
     XCTAssertEqual(stored.lastUpdated, timestamp)
   }

@@ -56,12 +56,12 @@ struct BookmarksTabView: View {
     }
 
     private func readingBookmarkText(_ readingBookmark: Shared.ReadingBookmark) -> String? {
-        if let bookmark = readingBookmark as? Shared.AyahReadingBookmark {
-            return "Surah \(bookmark.sura), Ayah \(bookmark.ayah)"
+        if let place = readingBookmark.place as? Shared.ReadingBookmarkPlaceAyah {
+            return "Surah \(place.sura), Ayah \(place.ayah)"
         }
 
-        if let bookmark = readingBookmark as? Shared.PageReadingBookmark {
-            return "Page \(bookmark.page)"
+        if let place = readingBookmark.place as? Shared.ReadingBookmarkPlacePage {
+            return "Page \(place.page)"
         }
 
         return nil

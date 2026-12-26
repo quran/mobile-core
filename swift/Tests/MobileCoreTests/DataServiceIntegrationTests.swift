@@ -92,13 +92,13 @@ final class DataServiceIntegrationTests: XCTestCase {
     let cleared = try await database.quranDataService.clearReadingBookmark(slot: .orange)
     let named = try await database.quranDataService.renameReadingBookmark(slot: .red, name: "Review", mushaf: .madani1440)
 
-    XCTAssertEqual(ayah.placement, .ayah(sura: 36, ayah: 1))
+    XCTAssertEqual(ayah.place, .ayah(sura: 36, ayah: 1))
     XCTAssertEqual(ayah.lastUpdated, date(100))
-    XCTAssertEqual(page.placement, .page(42, mushaf: .madani1440))
-    XCTAssertEqual(renamed.placement, .ayah(sura: 36, ayah: 1))
+    XCTAssertEqual(page.place, .page(42, mushaf: .madani1440))
+    XCTAssertEqual(renamed.place, .ayah(sura: 36, ayah: 1))
     XCTAssertEqual(renamed.name, "Daily")
-    XCTAssertEqual(cleared.placement, .unplaced)
-    XCTAssertEqual(named.placement, .unplaced)
+    XCTAssertNil(cleared.place)
+    XCTAssertNil(named.place)
     XCTAssertEqual(named.name, "Review")
     let stored = try await first(database.quranDataService.readingBookmarksSequence(mushaf: .madani1440))
     XCTAssertEqual(stored?.all, [renamed, named, cleared])
@@ -114,10 +114,10 @@ final class DataServiceIntegrationTests: XCTestCase {
     XCTAssertEqual(
       page,
       MobileSyncReadingBookmark(
-        id: page.id, slot: .teal, placement: .page(537, mushaf: .indopak15Lines), name: "Khatmah",
+        id: page.id, slot: .teal, name: "Khatmah", place: .page(537, mushaf: .indopak15Lines),
         lastUpdated: date(100)))
-    XCTAssertEqual(ayah.placement, .ayah(sura: 2, ayah: 255))
-    XCTAssertEqual(unplaced.placement, .unplaced)
+    XCTAssertEqual(ayah.place, .ayah(sura: 2, ayah: 255))
+    XCTAssertNil(unplaced.place)
     do {
       _ = try await service.addReadingBookmark(slot: .red, name: "Listening", place: nil)
       XCTFail("Expected a color in use to throw")
@@ -129,7 +129,7 @@ final class DataServiceIntegrationTests: XCTestCase {
 
     XCTAssertEqual(
       deleted,
-      MobileSyncReadingBookmark(id: page.id, slot: .teal, placement: .unplaced, name: nil, lastUpdated: date(200)))
+      MobileSyncReadingBookmark(id: page.id, slot: .teal, name: nil, place: nil, lastUpdated: date(200)))
   }
 
   func testAddReadingBookmarkRefusesABlankNameAndAPageTooLargeForMobileSync() async throws {

@@ -180,13 +180,14 @@ class ReadingBookmarksTest {
     private fun bookmarks(vararg bookmarks: ReadingBookmark) = ReadingBookmarks(bookmarks.toList(), Mushaf.MADANI_1440)
 
     private fun page(slot: ReadingBookmarkSlot, page: Int, time: Long = 1, name: String? = null, mushaf: Mushaf = Mushaf.MADANI_1440) =
-        PageReadingBookmark(page, mushaf, at(time), "$slot", slot, name)
+        ReadingBookmark("$slot", slot, name, ReadingBookmarkPlace.Page(page, mushaf), at(time))
 
     private fun ayah(slot: ReadingBookmarkSlot, sura: Int, ayah: Int, time: Long = 1) =
-        AyahReadingBookmark(sura, ayah, at(time), "$slot", slot)
+        ReadingBookmark("$slot", slot, name = null, ReadingBookmarkPlace.Ayah(sura, ayah), at(time))
 
     private fun empty(slot: ReadingBookmarkSlot, name: String? = null, time: Long = 1) =
-        EmptyReadingBookmark(slot, name, at(time), "$slot")
+        ReadingBookmark("$slot", slot, name, place = null, at(time))
 
-    private fun neverSaved(slot: ReadingBookmarkSlot) = EmptyReadingBookmark(slot, null, distantPastPlatformDateTime(), "")
+    private fun neverSaved(slot: ReadingBookmarkSlot) =
+        ReadingBookmark("", slot, name = null, place = null, distantPastPlatformDateTime())
 }

@@ -8,10 +8,8 @@ import com.quran.shared.persistence.TextLengthLimitException
 import com.quran.shared.persistence.at
 import com.quran.shared.persistence.createTestDatabase
 import com.quran.shared.persistence.markSynced
-import com.quran.shared.persistence.model.AyahReadingBookmark
-import com.quran.shared.persistence.model.EmptyReadingBookmark
 import com.quran.shared.persistence.model.Mushaf
-import com.quran.shared.persistence.model.PageReadingBookmark
+import com.quran.shared.persistence.model.ReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot.ORANGE
 import com.quran.shared.persistence.model.ReadingBookmarkSlot.RED
@@ -41,9 +39,9 @@ class ReadingBookmarksAddDeleteTest {
         val ayah = repository.addReadingBookmark(RED, "Review", ReadingBookmarkPlace.Ayah(2, 255), at(100))
         val unplaced = repository.addReadingBookmark(ORANGE, "Tafsir", null, at(100))
 
-        assertEquals(PageReadingBookmark(537, Mushaf.INDOPAK_15_LINES, at(100), page.id, TEAL, "Khatmah"), page)
-        assertEquals(AyahReadingBookmark(2, 255, at(100), ayah.id, RED, "Review"), ayah)
-        assertEquals(EmptyReadingBookmark(ORANGE, "Tafsir", at(100), unplaced.id), unplaced)
+        assertEquals(ReadingBookmark(page.id, TEAL, "Khatmah", ReadingBookmarkPlace.Page(537, Mushaf.INDOPAK_15_LINES), at(100)), page)
+        assertEquals(ReadingBookmark(ayah.id, RED, "Review", ReadingBookmarkPlace.Ayah(2, 255), at(100)), ayah)
+        assertEquals(ReadingBookmark(unplaced.id, ORANGE, "Tafsir", place = null, at(100)), unplaced)
         assertEquals(listOf(page, ayah, unplaced), repository.getReadingBookmarks(Mushaf.INDOPAK_15_LINES).all)
     }
 
@@ -84,11 +82,11 @@ class ReadingBookmarksAddDeleteTest {
         val added = repository.addReadingBookmark(TEAL, "Khatmah", place, at(100))
 
         val deleted = repository.deleteReadingBookmark(TEAL, at(200))
-        assertEquals(EmptyReadingBookmark(TEAL, null, at(200), added.id), deleted)
+        assertEquals(ReadingBookmark(added.id, TEAL, name = null, place = null, at(200)), deleted)
         assertEquals(deleted, repository.getReadingBookmarks(Mushaf.MADANI_1440).all.first())
 
         val restored = repository.addReadingBookmark(TEAL, "Khatmah", place, at(300))
-        assertEquals((added as PageReadingBookmark).copy(lastUpdated = at(300)), restored)
+        assertEquals(added.copy(lastUpdated = at(300)), restored)
     }
 
     @Test

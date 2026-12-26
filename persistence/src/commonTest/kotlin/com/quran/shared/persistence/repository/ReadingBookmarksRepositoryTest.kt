@@ -4,10 +4,8 @@ import com.quran.shared.persistence.MobileSyncDatabase
 import com.quran.shared.persistence.at
 import com.quran.shared.persistence.createTestDatabase
 import com.quran.shared.persistence.markSynced
-import com.quran.shared.persistence.model.AyahReadingBookmark
-import com.quran.shared.persistence.model.EmptyReadingBookmark
 import com.quran.shared.persistence.model.Mushaf
-import com.quran.shared.persistence.model.PageReadingBookmark
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.pending
 import com.quran.shared.persistence.repository.readingbookmark.repository.ReadingBookmarksRepositoryImpl
@@ -20,7 +18,6 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
-import kotlin.test.assertIs
 import kotlin.test.assertNull
 
 class ReadingBookmarksRepositoryTest {
@@ -40,16 +37,13 @@ class ReadingBookmarksRepositoryTest {
         repository.renameReadingBookmark(slot = ReadingBookmarkSlot.RED, name = "Resume", mushaf = Mushaf.MADANI_1440)
 
         val bookmarks = saved(Mushaf.MADANI_1440)
-        val ayah = assertIs<AyahReadingBookmark>(bookmarks[0])
-        val empty = assertIs<EmptyReadingBookmark>(bookmarks[1])
-        val page = assertIs<PageReadingBookmark>(bookmarks[2])
 
-        assertEquals(ReadingBookmarkSlot.TEAL, ayah.slot)
-        assertEquals(2 to 255, ayah.sura to ayah.ayah)
-        assertEquals(ReadingBookmarkSlot.ORANGE, page.slot)
-        assertEquals(42, page.page)
-        assertEquals(ReadingBookmarkSlot.RED, empty.slot)
-        assertEquals("Resume", empty.name)
+        assertEquals(listOf(ReadingBookmarkSlot.TEAL, ReadingBookmarkSlot.RED, ReadingBookmarkSlot.ORANGE), bookmarks.map { it.slot })
+        assertEquals(
+            listOf(ReadingBookmarkPlace.Ayah(2, 255), null, ReadingBookmarkPlace.Page(42, Mushaf.MADANI_1440)),
+            bookmarks.map { it.place }
+        )
+        assertEquals("Resume", bookmarks[1].name)
         assertEquals(listOf("ayah", "page", null), rows().map { it.location_type })
         assertEquals(emptyList(), database.synced.collectionsQueries.collectionAyahsAll().executeAsList())
     }
@@ -70,11 +64,12 @@ class ReadingBookmarksRepositoryTest {
         repository.setPageReadingBookmark(slot = ReadingBookmarkSlot.ORANGE, page = 88, mushaf = Mushaf.MADANI_1440, timestamp = at(100))
         val named = repository.renameReadingBookmark(ReadingBookmarkSlot.ORANGE, "Study", Mushaf.MADANI_1440, at(150))
 
-        val cleared = assertIs<EmptyReadingBookmark>(repository.clearReadingBookmark(ReadingBookmarkSlot.ORANGE, at(200)))
+        val cleared = repository.clearReadingBookmark(ReadingBookmarkSlot.ORANGE, at(200))
 
         val row = rows().single()
         assertEquals(named.id, cleared.id)
         assertEquals("Study", cleared.name)
+        assertNull(cleared.place)
         assertNull(row.location_type)
         assertNull(row.location_key)
         assertNull(row.location_verse)
@@ -145,11 +140,9 @@ class ReadingBookmarksRepositoryTest {
 
     @Test
     fun `a 15-line IndoPak page is stored as the server numbers it`() = runTest {
-        val page = assertIs<PageReadingBookmark>(
-            repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 537, Mushaf.INDOPAK_15_LINES, at(100))
-        )
+        val set = repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 537, Mushaf.INDOPAK_15_LINES, at(100))
 
-        assertEquals(537 to Mushaf.INDOPAK_15_LINES, page.page to page.mushaf)
+        assertEquals(ReadingBookmarkPlace.Page(537, Mushaf.INDOPAK_15_LINES), set.place)
         assertEquals(536L to 6L, slotRow(1).let { it.location_key to it.mushaf_id })
     }
 
@@ -158,11 +151,8 @@ class ReadingBookmarksRepositoryTest {
         repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 537, Mushaf.INDOPAK_15_LINES, at(100))
         database.synced.readingBookmarksQueries.insert(2, null, "page", 334, null, 7, null, 50, 100)
 
-        val madani = saved(Mushaf.MADANI_1440).map { assertIs<PageReadingBookmark>(it) }
-        val indoPak = saved(Mushaf.INDOPAK_15_LINES).map { assertIs<PageReadingBookmark>(it) }
-
-        assertEquals(listOf(536, 371), madani.map { it.page })
-        assertEquals(listOf(537, 372), indoPak.map { it.page })
+        assertPages(listOf(536, 371), Mushaf.MADANI_1440)
+        assertPages(listOf(537, 372), Mushaf.INDOPAK_15_LINES)
     }
 
     /** Before any sync the slot carries the mushaf it was set in, so the two Madani layouts map by their tables. */
@@ -170,12 +160,10 @@ class ReadingBookmarksRepositoryTest {
     fun `a page set in one Madani layout maps into the other and back`() = runTest {
         repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 121, Mushaf.MADANI_1405, at(100))
 
-        val madani1440 = assertIs<PageReadingBookmark>(saved(Mushaf.MADANI_1440).single())
-        repository.setPageReadingBookmark(ReadingBookmarkSlot.ORANGE, madani1440.page, Mushaf.MADANI_1440, at(200))
-        val back = assertIs<PageReadingBookmark>(saved(Mushaf.MADANI_1405)[1])
+        assertPages(listOf(121), Mushaf.MADANI_1440)
+        repository.setPageReadingBookmark(ReadingBookmarkSlot.ORANGE, 121, Mushaf.MADANI_1440, at(200))
 
-        assertEquals(121, madani1440.page)
-        assertEquals(121, back.page)
+        assertPages(listOf(121, 121), Mushaf.MADANI_1405)
         assertEquals(listOf(2L, 1L), rows().map { it.mushaf_id }, "each slot keeps the mushaf it was set in")
     }
 
@@ -188,32 +176,29 @@ class ReadingBookmarksRepositoryTest {
         database.synced.readingBookmarksQueries.insert(1, null, "page", 585, null, 5, null, 50, 100)
         database.synced.readingBookmarksQueries.insert(2, null, "page", 585, null, 2, null, 50, 100)
 
-        val madani1405 = saved(Mushaf.MADANI_1405).map { assertIs<PageReadingBookmark>(it) }
-        val indoPak = saved(Mushaf.INDOPAK_15_LINES).map { assertIs<PageReadingBookmark>(it) }
-
-        assertEquals(listOf(585, 585), madani1405.map { it.page })
-        assertEquals(listOf(590, 591), indoPak.map { it.page }, "app pages: server pages 589 and 590")
+        assertPages(listOf(585, 585), Mushaf.MADANI_1405)
+        assertPages(listOf(590, 591), Mushaf.INDOPAK_15_LINES, "app pages: server pages 589 and 590")
     }
 
     /** The server has no Shemerly mushaf yet, so a Shemerly page is stored and sent as the 1440 page with its verses. */
     @Test
     fun `a Shemerly page is stored as the 1440 page with its verses and read in each mushaf`() = runTest {
-        val set = assertIs<PageReadingBookmark>(repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 250, Mushaf.SHEMERLY, at(100)))
+        val set = repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 250, Mushaf.SHEMERLY, at(100))
         repository.setPageReadingBookmark(ReadingBookmarkSlot.ORANGE, 300, Mushaf.MADANI_1440, at(100))
 
-        assertEquals(250 to Mushaf.SHEMERLY, set.page to set.mushaf)
+        assertEquals(ReadingBookmarkPlace.Page(250, Mushaf.SHEMERLY), set.place)
         assertEquals(listOf(302L to 1L, 300L to 1L), rows().map { it.location_key to it.mushaf_id })
-        assertEquals(listOf(250, 248), pages(Mushaf.SHEMERLY))
-        assertEquals(listOf(302, 300), pages(Mushaf.MADANI_1440))
-        assertEquals(listOf(303, 301), pages(Mushaf.INDOPAK_15_LINES))
+        assertPages(listOf(250, 248), Mushaf.SHEMERLY)
+        assertPages(listOf(302, 300), Mushaf.MADANI_1440)
+        assertPages(listOf(303, 301), Mushaf.INDOPAK_15_LINES)
     }
 
     /** One of the seven Shemerly pages that don't round-trip through the 1440 layout (ReadingBookmarkPageMapperTest). */
     @Test
     fun `a Shemerly page without its own 1440 page reads back as its neighbour`() = runTest {
-        val set = assertIs<PageReadingBookmark>(repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 9, Mushaf.SHEMERLY, at(100)))
+        val set = repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 9, Mushaf.SHEMERLY, at(100))
 
-        assertEquals(10, set.page)
+        assertEquals(ReadingBookmarkPlace.Page(10, Mushaf.SHEMERLY), set.place)
         assertEquals(10L to 1L, slotRow(1).let { it.location_key to it.mushaf_id })
     }
 
@@ -223,12 +208,8 @@ class ReadingBookmarksRepositoryTest {
         repository.setPageReadingBookmark(ReadingBookmarkSlot.ORANGE, 604, Mushaf.QALOUN, at(100))
 
         assertEquals(listOf(300L to 20L, 604L to 22L), rows().map { it.location_key to it.mushaf_id })
-        val warsh = saved(Mushaf.WARSH)
-        val qaloun = saved(Mushaf.QALOUN)
-        assertEquals(300 to Mushaf.WARSH, assertIs<PageReadingBookmark>(warsh[0]).let { it.page to it.mushaf })
-        assertIs<EmptyReadingBookmark>(warsh[1])
-        assertIs<EmptyReadingBookmark>(qaloun[0])
-        assertEquals(604 to Mushaf.QALOUN, assertIs<PageReadingBookmark>(qaloun[1]).let { it.page to it.mushaf })
+        assertPages(listOf(300, null), Mushaf.WARSH)
+        assertPages(listOf(null, 604), Mushaf.QALOUN)
     }
 
     @Test
@@ -237,9 +218,7 @@ class ReadingBookmarksRepositoryTest {
         repository.setPageReadingBookmark(ReadingBookmarkSlot.ORANGE, 604, Mushaf.QALOUN, at(100))
 
         listOf(Mushaf.MADANI_1405, Mushaf.MADANI_1440, Mushaf.INDOPAK_15_LINES, Mushaf.SHEMERLY).forEach { mushaf ->
-            val slots = saved(mushaf)
-            assertEquals(2, slots.size, "$mushaf")
-            slots.forEach { assertIs<EmptyReadingBookmark>(it, "$mushaf ${it.slot}") }
+            assertPages(listOf(null, null), mushaf)
         }
     }
 
@@ -249,9 +228,7 @@ class ReadingBookmarksRepositoryTest {
         database.synced.readingBookmarksQueries.insert(2, null, "page", 300, null, 5, null, 50, 100)
 
         listOf(Mushaf.WARSH, Mushaf.QALOUN).forEach { mushaf ->
-            val slots = saved(mushaf)
-            assertEquals(2, slots.size)
-            slots.forEach { assertIs<EmptyReadingBookmark>(it, "$mushaf ${it.slot}") }
+            assertPages(listOf(null, null), mushaf)
         }
     }
 
@@ -259,11 +236,11 @@ class ReadingBookmarksRepositoryTest {
     fun `a rename returns a riwayah page in its own mushaf and keeps it in another`() = runTest {
         repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 300, Mushaf.WARSH, at(100))
 
-        val inWarsh = assertIs<PageReadingBookmark>(repository.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatm", Mushaf.WARSH, at(200)))
-        val inMadani = assertIs<EmptyReadingBookmark>(repository.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Hifz", Mushaf.MADANI_1440, at(300)))
+        val inWarsh = repository.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatm", Mushaf.WARSH, at(200))
+        val inMadani = repository.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Hifz", Mushaf.MADANI_1440, at(300))
 
-        assertEquals(Triple(300, Mushaf.WARSH, "Khatm"), Triple(inWarsh.page, inWarsh.mushaf, inWarsh.name))
-        assertEquals("Hifz", inMadani.name)
+        assertEquals("Khatm" to ReadingBookmarkPlace.Page(300, Mushaf.WARSH), inWarsh.name to inWarsh.place)
+        assertEquals("Hifz" to null, inMadani.name to inMadani.place)
         assertEquals(300L to 20L, slotRow(1).let { it.location_key to it.mushaf_id }, "the stored page is unchanged")
     }
 
@@ -271,9 +248,9 @@ class ReadingBookmarksRepositoryTest {
     fun `a rename returns a 1440 page as its Shemerly page`() = runTest {
         repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 302, Mushaf.MADANI_1440, at(100))
 
-        val renamed = assertIs<PageReadingBookmark>(repository.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatm", Mushaf.SHEMERLY, at(200)))
+        val renamed = repository.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatm", Mushaf.SHEMERLY, at(200))
 
-        assertEquals(Triple(250, Mushaf.SHEMERLY, "Khatm"), Triple(renamed.page, renamed.mushaf, renamed.name))
+        assertEquals("Khatm" to ReadingBookmarkPlace.Page(250, Mushaf.SHEMERLY), renamed.name to renamed.place)
         assertEquals(302L to 1L, slotRow(1).let { it.location_key to it.mushaf_id })
     }
 
@@ -298,8 +275,8 @@ class ReadingBookmarksRepositoryTest {
     fun `the first and last pages of the new mushafs are accepted`() = runTest {
         listOf(Mushaf.SHEMERLY to listOf(1, 521), Mushaf.WARSH to listOf(1, 604), Mushaf.QALOUN to listOf(1, 604)).forEach { (mushaf, pages) ->
             pages.forEach { page ->
-                val set = assertIs<PageReadingBookmark>(repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, page, mushaf, at(100)))
-                assertEquals(page, set.page, "$mushaf $page")
+                val set = repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, page, mushaf, at(100))
+                assertEquals(ReadingBookmarkPlace.Page(page, mushaf), set.place)
             }
         }
     }
@@ -310,10 +287,10 @@ class ReadingBookmarksRepositoryTest {
         database.synced.readingBookmarksQueries.insert(1, null, "page", 300, null, 20, null, 50, 100)
         database.synced.readingBookmarksQueries.insert(2, null, "page", 300, null, 99, null, 50, 100)
 
-        saved(Mushaf.MADANI_1440).forEach { assertIs<EmptyReadingBookmark>(it, "${it.slot}") }
-        val renamed = assertIs<EmptyReadingBookmark>(repository.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatm", Mushaf.MADANI_1440, at(200)))
+        assertPages(listOf(null, null), Mushaf.MADANI_1440)
+        val renamed = repository.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatm", Mushaf.MADANI_1440, at(200))
 
-        assertEquals("Khatm", renamed.name)
+        assertEquals("Khatm" to null, renamed.name to renamed.place)
         assertEquals(listOf(Triple(300L, 20L, "page"), Triple(300L, 99L, "page")), rows().map { Triple(it.location_key, it.mushaf_id, it.location_type) })
     }
 
@@ -322,19 +299,16 @@ class ReadingBookmarksRepositoryTest {
         database.synced.readingBookmarksQueries.insert(1, null, "page", 605, null, 5, null, 50, 100)
         database.synced.readingBookmarksQueries.insert(2, null, "page", 549, null, 7, null, 50, 100)
 
-        val slots = saved(Mushaf.MADANI_1440)
-
-        assertEquals(2, slots.size)
-        slots.forEach { assertIs<EmptyReadingBookmark>(it, "${it.slot}: not clamped onto a real page") }
+        assertPages(listOf(null, null), Mushaf.MADANI_1440, "not clamped onto a real page")
     }
 
     @Test
     fun `a rename returns the slot's page mapped into the mushaf`() = runTest {
         database.synced.readingBookmarksQueries.insert(1, null, "page", 334, null, 7, null, 50, 100)
 
-        val renamed = assertIs<PageReadingBookmark>(repository.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatm", Mushaf.MADANI_1440, at(200)))
+        val renamed = repository.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatm", Mushaf.MADANI_1440, at(200))
 
-        assertEquals(Triple(371, Mushaf.MADANI_1440, "Khatm"), Triple(renamed.page, renamed.mushaf, renamed.name))
+        assertEquals("Khatm" to ReadingBookmarkPlace.Page(371, Mushaf.MADANI_1440), renamed.name to renamed.place)
         assertEquals(334L to 7L, slotRow(1).let { it.location_key to it.mushaf_id }, "the stored page is unchanged")
     }
 
@@ -342,10 +316,11 @@ class ReadingBookmarksRepositoryTest {
     fun `a surah location set on the web shows as an empty slot and is kept`() = runTest {
         database.synced.readingBookmarksQueries.insert(3, "Kahf", "surah", 18, null, 5, null, 50, 100)
 
-        val empty = assertIs<EmptyReadingBookmark>(saved(Mushaf.MADANI_1440).single())
+        val empty = saved(Mushaf.MADANI_1440).single()
 
         assertEquals(ReadingBookmarkSlot.RED, empty.slot)
         assertEquals("Kahf", empty.name)
+        assertNull(empty.place)
         assertEquals("surah", slotRow(3).location_type)
     }
 
@@ -364,7 +339,7 @@ class ReadingBookmarksRepositoryTest {
 
         val saved = repository.getReadingBookmarksFlow(Mushaf.INDOPAK_15_LINES).first()
 
-        assertEquals(537 to Mushaf.INDOPAK_15_LINES, assertIs<PageReadingBookmark>(saved.enabled.single()).let { it.page to it.mushaf })
+        assertEquals(ReadingBookmarkPlace.Page(537, Mushaf.INDOPAK_15_LINES), saved.enabled.single().place)
         assertEquals(saved.enabled.single(), saved.suggested(listOf(537), lastUsed = null))
     }
 
@@ -373,7 +348,9 @@ class ReadingBookmarksRepositoryTest {
     /** Without the colors that were never saved. */
     private suspend fun saved(mushaf: Mushaf) = repository.getReadingBookmarks(mushaf).all.filter { it.id.isNotEmpty() }
 
-    private suspend fun pages(mushaf: Mushaf) = saved(mushaf).map { assertIs<PageReadingBookmark>(it).page }
+    /** Null for a saved slot [mushaf] can't show a page of. */
+    private suspend fun assertPages(expected: List<Int?>, mushaf: Mushaf, message: String = "$mushaf") =
+        assertEquals(expected.map { page -> page?.let { ReadingBookmarkPlace.Page(it, mushaf) } }, saved(mushaf).map { it.place }, message)
 
     private fun slotRow(slot: Long) = database.synced.readingBookmarksQueries.bySlot(slot).executeAsOne()
 
