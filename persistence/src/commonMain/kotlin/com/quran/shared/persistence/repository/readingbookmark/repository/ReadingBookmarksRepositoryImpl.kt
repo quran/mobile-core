@@ -2,12 +2,11 @@ package com.quran.shared.persistence.repository.readingbookmark.repository
 
 import app.cash.sqldelight.coroutines.asFlow
 import com.quran.shared.di.AppScope
-import com.quran.shared.persistence.model.AyahReadingBookmark
-import com.quran.shared.persistence.model.EmptyReadingBookmark
 import com.quran.shared.persistence.model.Mushaf
-import com.quran.shared.persistence.model.PageReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmark
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
+import com.quran.shared.persistence.model.ReadingBookmarks
 import com.quran.shared.persistence.model.toReadingBookmarkSlot
 import com.quran.shared.persistence.repository.readingbookmark.ReadingBookmarkStore
 import com.quran.shared.persistence.repository.readingbookmark.location
@@ -38,13 +37,11 @@ class ReadingBookmarksRepositoryImpl(
 
     private val store = ReadingBookmarkStore(database)
 
-    override suspend fun getReadingBookmarks(mushaf: Mushaf): List<ReadingBookmark> =
-        withContext(Dispatchers.IO) { store.all().mapNotNull { it.toReadingBookmark(mushaf) } }
+    override suspend fun getReadingBookmarks(mushaf: Mushaf): ReadingBookmarks =
+        withContext(Dispatchers.IO) { ReadingBookmarks(store.all().mapNotNull { it.toReadingBookmark(mushaf) }, mushaf) }
 
-    override fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<List<ReadingBookmark>> =
-        database.readingBookmarksQueries.all().asFlow().map {
-            withContext(Dispatchers.IO) { store.all().mapNotNull { row -> row.toReadingBookmark(mushaf) } }
-        }
+    override fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<ReadingBookmarks> =
+        database.readingBookmarksQueries.all().asFlow().map { getReadingBookmarks(mushaf) }
 
     override suspend fun setAyahReadingBookmark(slot: ReadingBookmarkSlot, sura: Int, ayah: Int): ReadingBookmark =
         setAyahReadingBookmark(slot, sura, ayah, currentPlatformDateTime())
@@ -95,19 +92,22 @@ class ReadingBookmarksRepositoryImpl(
 
 /**
  * A slot as the app shows it, page bookmarks as pages of [mushaf]. A location the app has no model for (a surah or juz
- * set on the web, or a page [ReadingBookmarkPageMapper.appPage] can't place) shows as an empty slot; the row keeps
- * it. Slots outside 1 to 3 are not shown. [mushaf] is null only for a row that can't hold a page.
+ * set on the web, or a page [ReadingBookmarkPageMapper.appPage] can't place) shows as a null place; the row keeps it.
+ * Slots outside 1 to 3 are not shown. [mushaf] is null only for a row that can't hold a page.
  */
 internal fun Reading_bookmark.toReadingBookmark(mushaf: Mushaf?): ReadingBookmark? {
     if (slot !in 1L..3L) return null
-    val lastUpdated = Instant.fromEpochMilliseconds(updated_at).toPlatform()
-    val slot = slot.toInt().toReadingBookmarkSlot()
-    val id = local_id.toString()
     val location = location()
-    val page = location?.takeIf { it.type == "page" && mushaf != null }?.let { ReadingBookmarkPageMapper.appPage(it, mushaf!!) }
-    return when {
-        location?.type == "ayah" -> AyahReadingBookmark(location.key, location.verse!!, lastUpdated, id, slot, name)
-        page != null && mushaf != null -> PageReadingBookmark(page, mushaf, lastUpdated, id, slot, name)
-        else -> EmptyReadingBookmark(slot, name, lastUpdated, id)
+    val place = when (location?.type) {
+        "ayah" -> ReadingBookmarkPlace.Ayah(location.key, location.verse!!)
+        "page" if mushaf != null -> ReadingBookmarkPageMapper.appPage(location, mushaf)?.let { ReadingBookmarkPlace.Page(it, mushaf) }
+        else -> null
     }
+    return ReadingBookmark(
+        id = local_id.toString(),
+        slot = slot.toInt().toReadingBookmarkSlot(),
+        name = name,
+        place = place,
+        lastUpdated = Instant.fromEpochMilliseconds(updated_at).toPlatform()
+    )
 }

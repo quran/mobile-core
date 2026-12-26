@@ -10,34 +10,75 @@ public enum MobileSyncReadingBookmarkSlot: Hashable, Sendable {
 
 /// The reading bookmark in one slot.
 public struct MobileSyncReadingBookmark: Hashable, Sendable {
-  public enum Placement: Hashable, Sendable {
-    case ayah(sura: Int, ayah: Int)
-    /// A page of `mushaf`, the mushaf the bookmarks were read in, numbered as ``MobileSyncMushaf`` describes.
-    /// MobileSync maps a page set in another mushaf, here or on Quran.com, into it.
-    case page(Int, mushaf: MobileSyncMushaf)
-    /// A slot that doesn't point anywhere, a page bookmark the mushaf it was read in can't show, or a location set
-    /// elsewhere that the app can't show (such as a surah or juz bookmark).
-    case unplaced
-  }
-
   public let id: String
   public let slot: MobileSyncReadingBookmarkSlot
-  public let placement: Placement
   public let name: String?
+  /// `nil` when it isn't set, or when it's a page the mushaf it was read in can't show, or a location set elsewhere
+  /// that the app can't show (such as a surah or juz bookmark).
+  public let place: MobileSyncReadingBookmarkPlace?
   public let lastUpdated: Date
 
   public init(
     id: String,
     slot: MobileSyncReadingBookmarkSlot,
-    placement: Placement,
     name: String?,
+    place: MobileSyncReadingBookmarkPlace?,
     lastUpdated: Date
   ) {
     self.id = id
     self.slot = slot
-    self.placement = placement
     self.name = name
+    self.place = place
     self.lastUpdated = lastUpdated
+  }
+}
+
+/// Where a reading bookmark points.
+public enum MobileSyncReadingBookmarkPlace: Hashable, Sendable {
+  case ayah(sura: Int, ayah: Int)
+  /// A page of `mushaf`, numbered as ``MobileSyncMushaf`` describes. A bookmark's is the mushaf the bookmarks were
+  /// read in: MobileSync maps a page set in another mushaf, here or on Quran.com, into it.
+  case page(Int, mushaf: MobileSyncMushaf)
+}
+
+/// The reading bookmarks at one moment, read in one mushaf. Kotlin's `ReadingBookmarks` has the rules in full.
+public struct MobileSyncReadingBookmarks: Hashable, Sendable {
+  // Kotlin objects aren't Sendable; this one never changes.
+  nonisolated(unsafe) private let bookmarks: ReadingBookmarks
+
+  /// All three as teal, red, orange. One that was never saved has an empty `id` and `Date.distantPast`.
+  public let all: [MobileSyncReadingBookmark]
+
+  /// Those with a name or a place, or an empty teal when there are none.
+  public let enabled: [MobileSyncReadingBookmark]
+
+  /// The colors a new bookmark can take.
+  public let slotsToAdd: [MobileSyncReadingBookmarkSlot]
+
+  /// Takes at most one bookmark per slot; a missing one was never saved.
+  public init(_ bookmarks: [MobileSyncReadingBookmark], mushaf: MobileSyncMushaf) {
+    self.init(ReadingBookmarks(bookmarks: bookmarks.map(\.kotlinBookmark), mushaf: mushaf.kotlinMushaf))
+  }
+
+  /// The bookmark a button on `pages`, the pages on screen, acts on: one already there, or else `lastUsed`'s, even
+  /// when it's empty, or else a guess.
+  public func suggested(pages: [Int], lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
+    Self.known(
+      bookmarks.suggested(
+        pages: pages.map { KotlinInt(int: Int32(clamping: $0)) }, lastUsed: lastUsed?.kotlinSlot))
+  }
+
+  /// The bookmark a button on an ayah acts on, chosen as for pages.
+  public func suggested(sura: Int, ayah: Int, lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
+    Self.known(
+      bookmarks.suggested(
+        ayah: ReadingBookmarkPlaceAyah(sura: Int32(clamping: sura), ayah: Int32(clamping: ayah)),
+        lastUsed: lastUsed?.kotlinSlot))
+  }
+
+  /// A copy with one bookmark changed, to draw a change before it's saved.
+  public func replacing(_ bookmark: MobileSyncReadingBookmark) -> Self {
+    Self(bookmarks.replacing(bookmark: bookmark.kotlinBookmark))
   }
 }
 
@@ -79,32 +120,73 @@ extension MobileSyncReadingBookmarkSlot {
 }
 
 extension MobileSyncReadingBookmark {
-  /// Returns `nil` when the bookmark's slot, kind or mushaf is unknown.
-  init?(_ bookmark: any ReadingBookmark) {
-    let placement: Placement
-    switch bookmark {
-    case let bookmark as AyahReadingBookmark:
-      placement = .ayah(sura: Int(bookmark.sura), ayah: Int(bookmark.ayah))
-    case let bookmark as PageReadingBookmark:
-      guard let mushaf = MobileSyncMushaf(bookmark.mushaf) else {
-        return nil
-      }
-      placement = .page(Int(bookmark.page), mushaf: mushaf)
-    case is EmptyReadingBookmark:
-      placement = .unplaced
-    default:
-      return nil
-    }
+  /// Returns `nil` when the bookmark's slot or place is unknown.
+  init?(_ bookmark: ReadingBookmark) {
     guard let slot = MobileSyncReadingBookmarkSlot(bookmark.slot) else {
       return nil
     }
-    self.init(
-      id: bookmark.id,
-      slot: slot,
-      placement: placement,
-      name: bookmark.name,
-      lastUpdated: bookmark.lastUpdated
-    )
+    var place: MobileSyncReadingBookmarkPlace?
+    if let kotlinPlace = bookmark.place {
+      guard let knownPlace = MobileSyncReadingBookmarkPlace(kotlinPlace) else {
+        return nil
+      }
+      place = knownPlace
+    }
+    self.init(id: bookmark.id, slot: slot, name: bookmark.name, place: place, lastUpdated: bookmark.lastUpdated)
+  }
+
+  var kotlinBookmark: ReadingBookmark {
+    ReadingBookmark(id: id, slot: slot.kotlinSlot, name: name, place: place?.kotlinPlace, lastUpdated: lastUpdated)
+  }
+}
+
+extension MobileSyncReadingBookmarkPlace {
+  /// Returns `nil` for a kind of place or a mushaf this package doesn't know yet.
+  init?(_ place: any ReadingBookmarkPlace) {
+    switch place {
+    case let place as ReadingBookmarkPlaceAyah:
+      self = .ayah(sura: Int(place.sura), ayah: Int(place.ayah))
+    case let place as ReadingBookmarkPlacePage:
+      guard let mushaf = MobileSyncMushaf(place.mushaf) else {
+        return nil
+      }
+      self = .page(Int(place.page), mushaf: mushaf)
+    default:
+      return nil
+    }
+  }
+
+  /// Clamps a number too large for MobileSync.
+  var kotlinPlace: any ReadingBookmarkPlace {
+    switch self {
+    case .ayah(let sura, let ayah):
+      ReadingBookmarkPlaceAyah(sura: Int32(clamping: sura), ayah: Int32(clamping: ayah))
+    case .page(let page, let mushaf):
+      ReadingBookmarkPlacePage(page: Int32(clamping: page), mushaf: mushaf.kotlinMushaf)
+    }
+  }
+
+  /// `nil` for a number too large for MobileSync, which ``kotlinPlace`` clamps, so it doesn't map back.
+  var exactKotlinPlace: (any ReadingBookmarkPlace)? {
+    let place = kotlinPlace
+    return Self(place) == self ? place : nil
+  }
+}
+
+extension MobileSyncReadingBookmarks {
+  init(_ bookmarks: ReadingBookmarks) {
+    self.bookmarks = bookmarks
+    all = bookmarks.all.map(Self.known)
+    enabled = bookmarks.enabled.map(Self.known)
+    slotsToAdd = bookmarks.slotsToAdd.compactMap(MobileSyncReadingBookmarkSlot.init)
+  }
+
+  /// The slots, kinds of place and mushafs are fixed when the package is built.
+  private static func known(_ bookmark: ReadingBookmark) -> MobileSyncReadingBookmark {
+    guard let known = MobileSyncReadingBookmark(bookmark) else {
+      preconditionFailure("Unknown reading bookmark \(bookmark)")
+    }
+    return known
   }
 }
 

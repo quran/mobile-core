@@ -9,6 +9,7 @@ import com.quran.shared.persistence.input.ImportReadingSession
 import com.quran.shared.persistence.model.AyahHighlightColor
 import com.quran.shared.persistence.model.DEFAULT_COLLECTION_NAME
 import com.quran.shared.persistence.model.Mushaf
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.toStorageValue
 import com.quran.shared.persistence.util.toEpochMillisecondsFromPlatform
 import org.kotlincrypto.hash.sha2.SHA256
@@ -45,16 +46,16 @@ internal object ImportFingerprint {
 
     fun readingBookmark(bookmark: ImportReadingBookmark) = hash(Kind.READING_BOOKMARK) {
         byte(bookmark.slot.toStorageValue())
-        when (bookmark) {
-            is ImportReadingBookmark.Ayah -> {
+        when (val place = bookmark.place) {
+            is ReadingBookmarkPlace.Ayah -> {
                 byte(1)
-                long(bookmark.sura)
-                long(bookmark.ayah)
+                long(place.sura)
+                long(place.ayah)
             }
-            is ImportReadingBookmark.Page -> {
+            is ReadingBookmarkPlace.Page -> {
                 byte(2)
-                long(bookmark.page)
-                byte(bookmark.mushaf.fingerprintTag())
+                long(place.page)
+                byte(place.mushaf.fingerprintTag())
             }
         }
         nullableString(bookmark.name)

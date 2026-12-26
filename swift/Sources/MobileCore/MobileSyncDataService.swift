@@ -36,15 +36,14 @@ public struct MobileSyncDataService: @unchecked Sendable {
     sequence(asyncSequence(for: service.highlights)) { $0.compactMap(MobileSyncAyahHighlight.init) }
   }
 
-  /// The reading-bookmark slots that have ever been written, after every change; a slot that was never written
-  /// isn't in the list, and a cleared slot stays listed as ``MobileSyncReadingBookmark/Placement/unplaced``.
+  /// The reading bookmarks, after every change.
   /// Page bookmarks are pages of `mushaf`, the mushaf the app shows, mapped from whichever mushaf they were set
-  /// in. A page `mushaf` can't show comes back ``MobileSyncReadingBookmark/Placement/unplaced``.
+  /// in. A bookmark on a page `mushaf` can't show has no ``MobileSyncReadingBookmark/place``.
   public func readingBookmarksSequence(mushaf: MobileSyncMushaf)
-    -> MobileSyncAsyncSequence<[MobileSyncReadingBookmark]>
+    -> MobileSyncAsyncSequence<MobileSyncReadingBookmarks>
   {
     sequence(asyncSequence(for: service.readingBookmarks(mushaf: mushaf.kotlinMushaf))) {
-      $0.compactMap(MobileSyncReadingBookmark.init)
+      MobileSyncReadingBookmarks($0)
     }
   }
 
@@ -363,7 +362,7 @@ public struct MobileSyncDataService: @unchecked Sendable {
     }
   }
 
-  /// Removes a slot's placement and keeps its name.
+  /// Removes a slot's place and keeps its name.
   public func clearReadingBookmark(
     slot: MobileSyncReadingBookmarkSlot,
     timestamp: Date = Date()
@@ -421,7 +420,7 @@ public struct MobileSyncDataService: @unchecked Sendable {
   }
 
   private func bridgingReadingBookmark(
-    _ operation: () async throws -> any ReadingBookmark
+    _ operation: () async throws -> ReadingBookmark
   ) async throws -> MobileSyncReadingBookmark {
     try known(MobileSyncReadingBookmark(try await bridgingDataErrors(operation)))
   }

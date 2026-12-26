@@ -1,0 +1,109 @@
+package com.quran.shared.persistence.model
+
+import com.quran.shared.mutations.trimLikeServer
+import com.quran.shared.persistence.util.distantPastPlatformDateTime
+import com.quran.shared.persistence.util.fromPlatform
+import com.quran.shared.syncv2.types.Verses
+
+/**
+ * The reading bookmarks at one moment, read in one mushaf, and the rules both apps share about them. The app remembers
+ * the last bookmark used and passes it in.
+ *
+ * @param bookmarks at most one per slot. A missing one was never saved: it's empty, with an empty id and the oldest date.
+ */
+class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mushaf) {
+
+    /** All three as Teal, Red, Orange. */
+    val all: List<ReadingBookmark> = ORDER.map { slot ->
+        bookmarks.firstOrNull { it.slot == slot } ?: neverSavedReadingBookmark(slot)
+    }
+
+    /** Those with a name or a place, or an empty Teal when there are none. */
+    val enabled: List<ReadingBookmark> = all.filter { it.isInUse }.ifEmpty { all.take(1) }
+
+    /** The colors a new bookmark can take. */
+    val slotsToAdd: List<ReadingBookmarkSlot> = all.filterNot { it.isInUse }.map { it.slot }
+
+    /**
+     * The bookmark a button on [pages], the pages on screen, acts on. The first of these:
+     * 1. a page bookmark on one of [pages]: [lastUsed]'s if it's there, or else the newest;
+     * 2. [lastUsed]'s, even when it's empty, so one the reader just cleared stays on offer;
+     * 3. the nearby guess: the newest one on [pages], ayah bookmarks included, or else the closest one behind the
+     *   first page, when the next one behind is clearly further;
+     * 4. the most recently changed one with a place;
+     * 5. the first of [enabled].
+     */
+    fun suggested(pages: List<Int>, lastUsed: ReadingBookmarkSlot?): ReadingBookmark =
+        suggested(lastUsed, guessPages = pages) { it.place is ReadingBookmarkPlace.Page && pageOf(it.place) in pages }
+
+    /**
+     * The bookmark a button on [ayah] acts on, chosen as for pages, but step 1 takes only a bookmark on that very ayah.
+     *
+     * [Mushaf.WARSH] and [Mushaf.QALOUN] have no page tables to tell an ayah's page, so there is no guess for an ayah
+     * in them, and the guess for pages skips ayah bookmarks.
+     */
+    fun suggested(ayah: ReadingBookmarkPlace.Ayah, lastUsed: ReadingBookmarkSlot?): ReadingBookmark =
+        suggested(lastUsed, guessPages = listOfNotNull(pageOf(ayah))) { it.place == ayah }
+
+    /** A copy with one bookmark changed, to draw a change before it's saved. */
+    fun replacing(bookmark: ReadingBookmark): ReadingBookmarks =
+        ReadingBookmarks(all.map { if (it.slot == bookmark.slot) bookmark else it }, mushaf)
+
+    override fun equals(other: Any?): Boolean = other is ReadingBookmarks && all == other.all && mushaf == other.mushaf
+
+    override fun hashCode(): Int = 31 * all.hashCode() + mushaf.hashCode()
+
+    private fun suggested(
+        lastUsed: ReadingBookmarkSlot?,
+        guessPages: List<Int>,
+        isHere: (ReadingBookmark) -> Boolean
+    ): ReadingBookmark {
+        val placed = all.filter { it.place != null }
+        val here = placed.filter(isHere)
+        return here.firstOrNull { it.slot == lastUsed }
+            ?: here.newest()
+            ?: all.firstOrNull { it.slot == lastUsed }
+            ?: nearby(guessPages, placed)
+            ?: placed.newest()
+            ?: enabled.first()
+    }
+
+    /** The same guess as quran_android's `ReadingBookmarkSelector`. */
+    private fun nearby(pages: List<Int>, placed: List<ReadingBookmark>): ReadingBookmark? {
+        val firstPage = pages.firstOrNull() ?: return null
+        placed.filter { pageOf(it.place) in pages }.newest()?.let { return it }
+
+        val behind = placed.mapNotNull { bookmark -> pageOf(bookmark.place)?.let { bookmark to firstPage - it } }
+            .filter { (_, distance) -> distance > 0 }
+            .sortedBy { it.second }
+        val (closest, distance) = behind.firstOrNull() ?: return null
+        val nextDistance = behind.getOrNull(1)?.second
+        val isClear = when {
+            distance <= 25 -> nextDistance == null || nextDistance - distance >= 3
+            distance <= 40 -> nextDistance != null && nextDistance >= 2 * distance
+            else -> false
+        }
+        return closest.takeIf { isClear }
+    }
+
+    private fun pageOf(place: ReadingBookmarkPlace?): Int? = when (place) {
+        is ReadingBookmarkPlace.Page -> place.page.takeIf { place.mushaf == mushaf }
+        is ReadingBookmarkPlace.Ayah -> mushaf.layout?.let { layout ->
+            Verses.idOf(place.sura, place.ayah)?.let { mushaf.toAppPage(layout.pageOf(it)) }
+        }
+        null -> null
+    }
+
+    private companion object {
+        /** The order apps show them in. */
+        val ORDER = listOf(ReadingBookmarkSlot.TEAL, ReadingBookmarkSlot.RED, ReadingBookmarkSlot.ORANGE)
+    }
+}
+
+internal fun neverSavedReadingBookmark(slot: ReadingBookmarkSlot): ReadingBookmark =
+    ReadingBookmark(id = "", slot, name = null, place = null, lastUpdated = distantPastPlatformDateTime())
+
+private val ReadingBookmark.isInUse: Boolean get() = place != null || !name?.trimLikeServer().isNullOrEmpty()
+
+/** Between equal times, the first in the list. */
+private fun List<ReadingBookmark>.newest(): ReadingBookmark? = maxByOrNull { it.lastUpdated.fromPlatform() }

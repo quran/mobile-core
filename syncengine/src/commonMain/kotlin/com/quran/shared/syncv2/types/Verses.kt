@@ -14,4 +14,7 @@ object Verses {
     )
 
     fun exists(sura: Int, ayah: Int): Boolean = sura in 1..114 && ayah in 1..counts[sura - 1]
+
+    /** The verse's number in the Quran, 1 to 6236; null for one that doesn't exist. */
+    fun idOf(sura: Int, ayah: Int): Int? = if (exists(sura, ayah)) counts.take(sura - 1).sum() + ayah else null
 }

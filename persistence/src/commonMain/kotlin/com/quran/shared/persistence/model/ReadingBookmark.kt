@@ -2,11 +2,26 @@ package com.quran.shared.persistence.model
 
 import com.quran.shared.persistence.util.PlatformDateTime
 
-sealed interface ReadingBookmark {
-    val slot: ReadingBookmarkSlot
-    val name: String?
+data class ReadingBookmark(
+    val id: String,
+    val slot: ReadingBookmarkSlot,
+    val name: String?,
+    /**
+     * A page is one of the mushaf the bookmarks were read in. Null when it isn't set, or when that mushaf or the app
+     * can't show the stored location (a page with no counterpart, or a surah or juz set on the web), which is kept.
+     */
+    val place: ReadingBookmarkPlace?,
     val lastUpdated: PlatformDateTime
-    val id: String
+)
+
+sealed interface ReadingBookmarkPlace {
+    data class Ayah(val sura: Int, val ayah: Int) : ReadingBookmarkPlace
+
+    /**
+     * A page of [mushaf], numbered the way apps number its pages (see [Mushaf]). A page number means nothing without its
+     * mushaf; an ayah is the same in every one.
+     */
+    data class Page(val page: Int, val mushaf: Mushaf) : ReadingBookmarkPlace
 }
 
 /** Reading bookmark colors with stable storage and sync IDs: teal = 1, orange = 2, red = 3. */
@@ -28,33 +43,3 @@ internal fun Int.toReadingBookmarkSlot(): ReadingBookmarkSlot = when (this) {
     3 -> ReadingBookmarkSlot.RED
     else -> error("Unsupported reading bookmark slot: $this")
 }
-
-data class AyahReadingBookmark(
-    val sura: Int,
-    val ayah: Int,
-    override val lastUpdated: PlatformDateTime,
-    override val id: String,
-    override val slot: ReadingBookmarkSlot,
-    override val name: String? = null
-) : ReadingBookmark
-
-/** A page of [mushaf], the mushaf the bookmarks were read in, numbered the way apps number its pages (see [Mushaf]). */
-data class PageReadingBookmark(
-    val page: Int,
-    val mushaf: Mushaf,
-    override val lastUpdated: PlatformDateTime,
-    override val id: String,
-    override val slot: ReadingBookmarkSlot,
-    override val name: String? = null
-) : ReadingBookmark
-
-/**
- * A cleared slot, or one holding a location the app has no model for (a surah or juz set on the web, or a page of a
- * mushaf with no layout here or outside its mushaf's pages). The stored location is kept.
- */
-data class EmptyReadingBookmark(
-    override val slot: ReadingBookmarkSlot,
-    override val name: String?,
-    override val lastUpdated: PlatformDateTime,
-    override val id: String
-) : ReadingBookmark
