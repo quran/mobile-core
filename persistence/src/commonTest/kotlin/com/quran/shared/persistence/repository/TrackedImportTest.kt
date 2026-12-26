@@ -15,6 +15,7 @@ import com.quran.shared.persistence.input.PersistenceImportData
 import com.quran.shared.persistence.model.AyahHighlight
 import com.quran.shared.persistence.model.AyahHighlightColor
 import com.quran.shared.persistence.model.Mushaf
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.repository.collection.repository.CollectionsRepositoryImpl
 import com.quran.shared.persistence.repository.collectionbookmark.repository.CollectionBookmarksRepositoryImpl
@@ -75,8 +76,8 @@ class TrackedImportTest {
     @Test
     fun `duplicate reading bookmark content applies newest timestamp only once`() = runTest {
         val data = PersistenceImportData(readingBookmarks = listOf(
-            ImportReadingBookmark.Page(42, Mushaf.MADANI_1440, at(200), ReadingBookmarkSlot.TEAL),
-            ImportReadingBookmark.Page(42, Mushaf.MADANI_1440, at(100), ReadingBookmarkSlot.TEAL)
+            ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(42, Mushaf.MADANI_1440), at(200)),
+            ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(42, Mushaf.MADANI_1440), at(100))
         ))
 
         val first = repository.importData(data, false, true)

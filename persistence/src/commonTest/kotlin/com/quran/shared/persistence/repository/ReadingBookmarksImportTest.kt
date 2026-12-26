@@ -6,6 +6,7 @@ import com.quran.shared.persistence.createTestDatabase
 import com.quran.shared.persistence.input.ImportReadingBookmark
 import com.quran.shared.persistence.input.PersistenceImportData
 import com.quran.shared.persistence.model.Mushaf
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.repository.importdata.PersistenceImportRepositoryImpl
 import com.quran.shared.persistence.repository.readingbookmark.repository.ReadingBookmarksRepositoryImpl
@@ -33,9 +34,9 @@ class ReadingBookmarksImportTest {
         val result = repository.importData(
             PersistenceImportData(
                 readingBookmarks = listOf(
-                    ImportReadingBookmark.Page(604, Mushaf.MADANI_1440, at(300), ReadingBookmarkSlot.RED),
-                    ImportReadingBookmark.Ayah(2, 255, at(100), ReadingBookmarkSlot.TEAL, "Daily"),
-                    ImportReadingBookmark.Ayah(2, 255, at(200), ReadingBookmarkSlot.ORANGE, " Study ")
+                    ImportReadingBookmark(ReadingBookmarkSlot.RED, ReadingBookmarkPlace.Page(604, Mushaf.MADANI_1440), at(300)),
+                    ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Ayah(2, 255), at(100), "Daily"),
+                    ImportReadingBookmark(ReadingBookmarkSlot.ORANGE, ReadingBookmarkPlace.Ayah(2, 255), at(200), " Study ")
                 )
             )
         )
@@ -61,8 +62,8 @@ class ReadingBookmarksImportTest {
         val before = rows()
         val data = PersistenceImportData(
             readingBookmarks = listOf(
-                ImportReadingBookmark.Ayah(18, 10, at(200), ReadingBookmarkSlot.TEAL, "Imported"),
-                ImportReadingBookmark.Page(1, Mushaf.MADANI_1440, at(300), ReadingBookmarkSlot.ORANGE)
+                ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Ayah(18, 10), at(200), "Imported"),
+                ImportReadingBookmark(ReadingBookmarkSlot.ORANGE, ReadingBookmarkPlace.Page(1, Mushaf.MADANI_1440), at(300))
             )
         )
 
@@ -92,7 +93,7 @@ class ReadingBookmarksImportTest {
         val before = rows()
 
         val result = repository.importData(
-            PersistenceImportData(readingBookmarks = listOf(ImportReadingBookmark.Page(42, Mushaf.MADANI_1440, at(200), ReadingBookmarkSlot.TEAL, "Restored"))),
+            PersistenceImportData(readingBookmarks = listOf(ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(42, Mushaf.MADANI_1440), at(200), "Restored"))),
             deleteExisting = true
         )
 
@@ -116,8 +117,8 @@ class ReadingBookmarksImportTest {
         val result = repository.importData(
             PersistenceImportData(
                 readingBookmarks = listOf(
-                    ImportReadingBookmark.Ayah(2, 255, at(200), ReadingBookmarkSlot.TEAL),
-                    ImportReadingBookmark.Page(1, Mushaf.MADANI_1440, at(300), ReadingBookmarkSlot.TEAL)
+                    ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Ayah(2, 255), at(200)),
+                    ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(1, Mushaf.MADANI_1440), at(300))
                 )
             )
         )
@@ -133,9 +134,9 @@ class ReadingBookmarksImportTest {
         repository.importData(
             PersistenceImportData(
                 readingBookmarks = listOf(
-                    ImportReadingBookmark.Page(537, Mushaf.INDOPAK_15_LINES, at(300), ReadingBookmarkSlot.TEAL),
-                    ImportReadingBookmark.Page(584, Mushaf.MADANI_1405, at(300), ReadingBookmarkSlot.ORANGE),
-                    ImportReadingBookmark.Page(250, Mushaf.SHEMERLY, at(300), ReadingBookmarkSlot.RED)
+                    ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(537, Mushaf.INDOPAK_15_LINES), at(300)),
+                    ImportReadingBookmark(ReadingBookmarkSlot.ORANGE, ReadingBookmarkPlace.Page(584, Mushaf.MADANI_1405), at(300)),
+                    ImportReadingBookmark(ReadingBookmarkSlot.RED, ReadingBookmarkPlace.Page(250, Mushaf.SHEMERLY), at(300))
                 )
             )
         )
@@ -149,7 +150,7 @@ class ReadingBookmarksImportTest {
     @Test
     fun `an imported riwayah page is stored unchanged with its own mushaf`() = runTest {
         repository.importData(
-            PersistenceImportData(readingBookmarks = listOf(ImportReadingBookmark.Page(300, Mushaf.WARSH, at(300), ReadingBookmarkSlot.TEAL)))
+            PersistenceImportData(readingBookmarks = listOf(ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(300, Mushaf.WARSH), at(300))))
         )
 
         assertEquals(listOf(300L to 20L), rows().map { it.location_key to it.mushaf_id })
@@ -160,8 +161,8 @@ class ReadingBookmarksImportTest {
         val result = repository.importData(
             PersistenceImportData(
                 readingBookmarks = listOf(
-                    ImportReadingBookmark.Page(300, Mushaf.MADANI_1440, at(200), ReadingBookmarkSlot.TEAL),
-                    ImportReadingBookmark.Page(1, Mushaf.INDOPAK_15_LINES, at(300), ReadingBookmarkSlot.ORANGE)
+                    ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(300, Mushaf.MADANI_1440), at(200)),
+                    ImportReadingBookmark(ReadingBookmarkSlot.ORANGE, ReadingBookmarkPlace.Page(1, Mushaf.INDOPAK_15_LINES), at(300))
                 )
             )
         )

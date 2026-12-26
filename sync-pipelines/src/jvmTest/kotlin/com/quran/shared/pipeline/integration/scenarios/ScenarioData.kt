@@ -8,6 +8,7 @@ import com.quran.shared.persistence.input.ImportReadingBookmark
 import com.quran.shared.persistence.input.ImportReadingSession
 import com.quran.shared.persistence.input.PersistenceImportData
 import com.quran.shared.persistence.model.AyahHighlightColor
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.pipeline.integration.SyncDevice
 import com.quran.shared.pipeline.integration.UserDataSnapshot
@@ -30,7 +31,7 @@ internal val IMPORTED = PersistenceImportData(
     ),
     highlights = listOf(ImportAyahHighlight(3, 18, AyahHighlightColor.BLUE, at(130), at(130))),
     readingSessions = listOf(ImportReadingSession(18, 1, at(140), at(140)), ImportReadingSession(36, 1, at(150), at(150))),
-    readingBookmarks = listOf(ImportReadingBookmark.Ayah(67, 1, at(160), ReadingBookmarkSlot.TEAL))
+    readingBookmarks = listOf(ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Ayah(67, 1), at(160)))
 )
 
 /** What this import should look like once synced, in [UserDataSnapshot]'s normalized form. */
@@ -44,9 +45,9 @@ internal fun PersistenceImportData.asSnapshot(): UserDataSnapshot = UserDataSnap
     highlights = highlights.map { "${it.sura}:${it.ayah} ${it.color.name.lowercase()}" }.sorted(),
     sessions = readingSessions.map { "${it.sura}:${it.ayah}" }.sorted(),
     readingBookmarks = readingBookmarks.map { bookmark ->
-        val location = when (bookmark) {
-            is ImportReadingBookmark.Ayah -> "ayah:${bookmark.sura}:${bookmark.ayah}"
-            is ImportReadingBookmark.Page -> "page:${bookmark.page}"
+        val location = when (val place = bookmark.place) {
+            is ReadingBookmarkPlace.Ayah -> "ayah:${place.sura}:${place.ayah}"
+            is ReadingBookmarkPlace.Page -> "page:${place.page}"
         }
         "${bookmark.slot.ordinal + 1} $location ${bookmark.name}"
     }.sorted()

@@ -398,9 +398,9 @@ Import local data through `QuranDataService.importData(PersistenceImportData(...
 Each `ImportCollectionAyahBookmark.collectionName` must name an `ImportCollection` in the same
 batch. Names match exactly, except that any case or surrounding-whitespace variant of Favorites
 resolves to the default collection; entries sharing a name describe one destination.
-Use `readingBookmarks` with `ImportReadingBookmark.Ayah` or `.Page`, each specifying a
-`ReadingBookmarkSlot` (`TEAL`, `ORANGE`, or `RED`), `lastUpdated`, and an optional `name`; a page
-also names its `Mushaf`. A page the mushaf doesn't have
+Use `readingBookmarks` with `ImportReadingBookmark`s, each specifying a `ReadingBookmarkSlot`
+(`TEAL`, `ORANGE`, or `RED`), a `ReadingBookmarkPlace` (an ayah, or a page of a `Mushaf`),
+`lastUpdated`, and an optional `name`. A page the mushaf doesn't have
 is skipped with a warning; with `deleteExisting = true` its slot is cleared like an omitted slot.
 Each slot may appear once. An imported slot replaces its
 location, name (including clearing it when null), and modification time. Merge imports leave

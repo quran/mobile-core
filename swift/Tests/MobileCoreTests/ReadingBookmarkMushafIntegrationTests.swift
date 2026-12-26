@@ -105,9 +105,9 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
   func testImportsPagesWithTheirMushafAndSkipsPagesTheMushafDoesNotHave() async throws {
     let data = MobileSyncImportData(readingBookmarks: [
       MobileSyncImportReadingBookmark(
-        slot: .teal, placement: .page(537, mushaf: .indopak15Lines), lastUpdated: date(100), name: "Morning"),
+        slot: .teal, place: .page(537, mushaf: .indopak15Lines), lastUpdated: date(100), name: "Morning"),
       MobileSyncImportReadingBookmark(
-        slot: .red, placement: .page(605, mushaf: .madani1440), lastUpdated: date(100)),
+        slot: .red, place: .page(605, mushaf: .madani1440), lastUpdated: date(100)),
     ])
 
     let result = try await database.quranDataService.importData(data)

@@ -101,7 +101,7 @@ final class PersistenceImportIntegrationTests: XCTestCase {
   func testReadingBookmarkImportUsesCurrentSlotsAndSkipsTrackedReplay() async throws {
     let timestamp = Date(timeIntervalSince1970: 123)
     let bookmark = MobileSyncImportReadingBookmark(
-      slot: .teal, placement: .page(42, mushaf: .madani1440), lastUpdated: timestamp, name: "Morning")
+      slot: .teal, place: .page(42, mushaf: .madani1440), lastUpdated: timestamp, name: "Morning")
     let data = MobileSyncImportData(readingBookmarks: [bookmark])
 
     let inserted = try await database.quranDataService.importData(data, trackHistory: true)

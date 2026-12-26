@@ -362,7 +362,7 @@ public struct MobileSyncDataService: @unchecked Sendable {
     }
   }
 
-  /// Removes a slot's placement and keeps its name.
+  /// Removes a slot's place and keeps its name.
   public func clearReadingBookmark(
     slot: MobileSyncReadingBookmarkSlot,
     timestamp: Date = Date()
