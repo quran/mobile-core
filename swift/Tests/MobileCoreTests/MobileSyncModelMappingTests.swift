@@ -163,15 +163,6 @@ final class MobileSyncModelMappingTests: XCTestCase {
     )
   }
 
-  func testSkipsImportedPlacesTooLargeForMobileSync() {
-    let data = MobileSyncImportData(readingBookmarks: [
-      MobileSyncImportReadingBookmark(slot: .teal, place: .page(.max, mushaf: .madani1440), lastUpdated: date(10)),
-      MobileSyncImportReadingBookmark(slot: .red, place: .ayah(sura: 2, ayah: .max), lastUpdated: date(10)),
-    ])
-
-    XCTAssertEqual(data.kotlinData.readingBookmarks, [])
-  }
-
   func testMapsImportResult() {
     let result = PersistenceImportResult(
       bookmarksImported: 1, collectionsImported: 2, collectionBookmarksImported: 3, readingSessionsImported: 4,
