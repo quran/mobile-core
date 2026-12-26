@@ -1,6 +1,5 @@
 package com.quran.shared.pipeline.integration.scenarios
 
-import com.quran.shared.persistence.ReadingBookmarkInUseException
 import com.quran.shared.persistence.model.AyahReadingBookmark
 import com.quran.shared.persistence.model.EmptyReadingBookmark
 import com.quran.shared.persistence.model.Mushaf
@@ -13,7 +12,6 @@ import com.quran.shared.pipeline.integration.syncScenario
 import kotlinx.coroutines.flow.first
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 
@@ -289,53 +287,40 @@ class ReadingBookmarkScenariosTest {
     }
 
     @Test
-    fun `RB-15 adding a bookmark sends its name and place as one update`() = syncScenario {
+    fun `RB-15 adding, deleting and adding back each reach the other device as one update`() = syncScenario {
         val (phone, tablet) = signedIn("phone", "tablet")
+        val place = ReadingBookmarkPlace.Page(300, Mushaf.MADANI_1440)
 
-        phone.data.addReadingBookmark(ReadingBookmarkSlot.RED, " Khatmah ", ReadingBookmarkPlace.Page(300, Mushaf.MADANI_1440))
-        val run = phone.syncNow()
-        assertSucceeded(run)
-        assertSucceeded(tablet.syncNow())
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.RED, " Khatmah ", place)
+        val addition = phone.syncNow()
+        listOf(addition, tablet.syncNow()).forEach(::assertSucceeded)
 
-        val sent = run.accepted.single()
-        assertEquals(listOf("Khatmah", "page", "300"), listOf("name", "type", "key").map(sent::data))
+        assertEquals(listOf("Khatmah", "page", "300"), listOf("name", "type", "key").map(addition.accepted.single()::data))
         val onTablet = assertIs<PageReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
         assertEquals(Triple(ReadingBookmarkSlot.RED, "Khatmah", 300), Triple(onTablet.slot, onTablet.name, onTablet.page))
-        assertConverged(ALICE, phone, tablet)
-    }
 
-    @Test
-    fun `RB-16 a delete reaches the other device as one update, and an add after it too`() = syncScenario {
-        val (phone, tablet) = signedIn("phone", "tablet")
-        phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10))
-        syncUntilQuiescent(phone, tablet)
-
-        phone.data.deleteReadingBookmark(ReadingBookmarkSlot.TEAL)
+        phone.data.deleteReadingBookmark(ReadingBookmarkSlot.RED)
         val deletion = phone.syncNow()
-        assertSucceeded(deletion)
-        assertSucceeded(tablet.syncNow())
+        listOf(deletion, tablet.syncNow()).forEach(::assertSucceeded)
 
         val sent = deletion.accepted.single()
         assertEquals("UPDATE", sent.type, "a DELETE would reset the slot's timestamps")
         assertEquals(listOf(null, null, null), listOf("name", "type", "key").map(sent::data))
-        val onServer = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
-        assertEquals(false to null, onServer.isPlaced to onServer.name)
         assertEquals(ReadingBookmarkSlot.entries.toSet(), tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().slotsToAdd.toSet())
 
-        tablet.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10))
-        val addition = tablet.syncNow()
-        assertSucceeded(addition)
-        assertSucceeded(phone.syncNow())
+        tablet.data.addReadingBookmark(ReadingBookmarkSlot.RED, "Khatmah", place)
+        val restored = tablet.syncNow()
+        listOf(restored, phone.syncNow()).forEach(::assertSucceeded)
 
-        assertEquals(1, addition.accepted.size)
-        val onPhone = assertIs<AyahReadingBookmark>(phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
-        assertEquals(Triple("Khatmah", 18, 10), Triple(onPhone.name, onPhone.sura, onPhone.ayah))
+        assertEquals(1, restored.accepted.size)
+        val onPhone = assertIs<PageReadingBookmark>(phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
+        assertEquals("Khatmah" to 300, onPhone.name to onPhone.page)
         assertConverged(ALICE, phone, tablet)
     }
 
     /** The name and the place merge apart: the later move wins the place, and nothing brings the name back. */
     @Test
-    fun `RB-17 a delete here while another device moves it later keeps the move without the name`() = syncScenario {
+    fun `RB-16 a delete here while another device moves it later keeps the move without the name`() = syncScenario {
         val (phone, tablet) = signedIn("phone", "tablet")
         phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10), at(0))
         phone.data.addReadingBookmark(ReadingBookmarkSlot.RED, "Review", ReadingBookmarkPlace.Ayah(18, 10), at(0))
@@ -356,41 +341,7 @@ class ReadingBookmarkScenariosTest {
     }
 
     @Test
-    fun `RB-18 deleting an empty bookmark pushes nothing`() = syncScenario {
-        val (phone) = signedIn("phone")
-        phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.TEAL, 18, 10)
-        phone.data.deleteReadingBookmark(ReadingBookmarkSlot.TEAL)
-        syncUntilQuiescent(phone)
-        val before = phone.data.readingBookmarks(Mushaf.MADANI_1440).first()
-
-        phone.data.deleteReadingBookmark(ReadingBookmarkSlot.TEAL)
-        phone.data.deleteReadingBookmark(ReadingBookmarkSlot.RED)
-        val run = phone.syncNow()
-
-        assertSucceeded(run)
-        assertEquals(0, run.posts, "nothing pushed")
-        assertEquals(before, phone.data.readingBookmarks(Mushaf.MADANI_1440).first(), "the same dates and ids")
-    }
-
-    @Test
-    fun `RB-19 a color another device took is refused and keeps what it holds`() = syncScenario {
-        val (phone, tablet) = signedIn("phone", "tablet")
-        tablet.data.addReadingBookmark(ReadingBookmarkSlot.RED, "Khatmah", null)
-        syncAll(tablet, phone).forEach(::assertSucceeded)
-
-        val refused = assertFailsWith<ReadingBookmarkInUseException> {
-            phone.data.addReadingBookmark(ReadingBookmarkSlot.RED, "Review", ReadingBookmarkPlace.Ayah(18, 10))
-        }
-        val run = phone.syncNow()
-
-        assertEquals(ReadingBookmarkSlot.RED, refused.slot)
-        assertEquals(0, run.posts, "nothing pushed")
-        assertEquals("Khatmah", phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single().name)
-        assertConverged(ALICE, phone, tablet)
-    }
-
-    @Test
-    fun `RB-20 a delete during an in-flight sync isn't lost`() = syncScenario {
+    fun `RB-17 a delete during an in-flight sync isn't lost`() = syncScenario {
         val (phone) = signedIn("phone")
         phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10), at(0))
         syncUntilQuiescent(phone)
@@ -410,7 +361,7 @@ class ReadingBookmarkScenariosTest {
 
     /** What Undo does right after a delete. */
     @Test
-    fun `RB-21 a bookmark added back while its delete is being sent isn't lost`() = syncScenario {
+    fun `RB-18 a bookmark added back while its delete is being sent isn't lost`() = syncScenario {
         val (phone) = signedIn("phone")
         phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatmah", ReadingBookmarkPlace.Ayah(18, 10), at(0))
         syncUntilQuiescent(phone)

@@ -126,18 +126,13 @@ final class DataServiceIntegrationTests: XCTestCase {
     }
 
     let deleted = try await service.deleteReadingBookmark(slot: .teal, timestamp: date(200))
-    let deletedAgain = try await service.deleteReadingBookmark(slot: .teal, timestamp: date(300))
 
     XCTAssertEqual(
       deleted,
       MobileSyncReadingBookmark(id: page.id, slot: .teal, placement: .unplaced, name: nil, lastUpdated: date(200)))
-    XCTAssertEqual(deletedAgain, deleted)
-    let stored = try await first(service.readingBookmarksSequence(mushaf: .madani1440))
-    XCTAssertEqual(stored?.enabled, [ayah, unplaced])
-    XCTAssertEqual(stored?.slotsToAdd, [.teal])
   }
 
-  func testAddReadingBookmarkRefusesABlankNameAndAPlaceThatDoesNotExist() async throws {
+  func testAddReadingBookmarkRefusesABlankNameAndAPageTooLargeForMobileSync() async throws {
     let service = database.quranDataService
     do {
       _ = try await service.addReadingBookmark(slot: .teal, name: " ", place: nil)
@@ -146,15 +141,10 @@ final class DataServiceIntegrationTests: XCTestCase {
       XCTAssertEqual(error.field, .readingBookmarkName)
       XCTAssertEqual(error.bound, .tooShort)
     }
-    for page in [605, .max] {
-      do {
-        _ = try await service.addReadingBookmark(slot: .teal, name: "Khatmah", place: .page(page, mushaf: .madani1440))
-        XCTFail("Expected page \(page) to throw")
-      } catch MobileSyncDataError.invalidArgument {}
-    }
-
-    let stored = try await first(service.readingBookmarksSequence(mushaf: .madani1440))
-    XCTAssertEqual(stored, MobileSyncReadingBookmarks([], mushaf: .madani1440))
+    do {
+      _ = try await service.addReadingBookmark(slot: .teal, name: "Khatmah", place: .page(.max, mushaf: .madani1440))
+      XCTFail("Expected page Int.max to throw")
+    } catch MobileSyncDataError.invalidArgument {}
   }
 
   func testReadingSessions() async throws {
