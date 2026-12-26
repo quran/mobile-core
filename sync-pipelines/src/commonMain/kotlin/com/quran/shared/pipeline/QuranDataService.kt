@@ -12,6 +12,7 @@ import com.quran.shared.logging.logFailureDetails
 import com.quran.shared.logging.mobileSyncLogger
 import com.quran.shared.persistence.DuplicateCollectionNameException
 import com.quran.shared.persistence.ReadOnlyCollectionException
+import com.quran.shared.persistence.ReadingBookmarkInUseException
 import com.quran.shared.persistence.ReservedCollectionNameException
 import com.quran.shared.persistence.TextLengthLimitException
 import com.quran.shared.persistence.input.PersistenceImportData
@@ -25,6 +26,7 @@ import com.quran.shared.persistence.model.CollectionWithAyahBookmarks
 import com.quran.shared.persistence.model.Mushaf
 import com.quran.shared.persistence.model.Note
 import com.quran.shared.persistence.model.ReadingBookmark
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.model.ReadingBookmarks
 import com.quran.shared.persistence.model.ReadingSession
@@ -543,6 +545,7 @@ class QuranDataService internal constructor(
             this is ReservedCollectionNameException ||
             this is DuplicateCollectionNameException ||
             this is ReadOnlyCollectionException ||
+            this is ReadingBookmarkInUseException ||
             this is SessionResetInProgressException
 
     @NativeCoroutines
@@ -722,6 +725,43 @@ class QuranDataService internal constructor(
     suspend fun clearReadingBookmark(slot: ReadingBookmarkSlot, timestamp: PlatformDateTime): ReadingBookmark =
         mutatingCall("Failed to clear reading bookmark") {
             readingBookmarksRepository.clearReadingBookmark(slot, timestamp)
+        }
+
+    /**
+     * Adds a bookmark: gives [slot], one of [ReadingBookmarks.slotsToAdd], a [name] and a [place], or no place yet, in
+     * one write. A page is returned in its own mushaf.
+     *
+     * @throws ReadingBookmarkInUseException when [slot] has a name or a place.
+     * @throws TextLengthLimitException when [name] is blank or too long.
+     * @throws IllegalArgumentException when [place] is a page its mushaf doesn't have.
+     */
+    @NativeCoroutines
+    suspend fun addReadingBookmark(slot: ReadingBookmarkSlot, name: String, place: ReadingBookmarkPlace?): ReadingBookmark =
+        addReadingBookmark(slot, name, place, currentPlatformDateTime())
+
+    @NativeCoroutines
+    suspend fun addReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        name: String,
+        place: ReadingBookmarkPlace?,
+        timestamp: PlatformDateTime
+    ): ReadingBookmark =
+        mutatingCall("Failed to add reading bookmark") {
+            readingBookmarksRepository.addReadingBookmark(slot, name, place, timestamp)
+        }
+
+    /**
+     * Empties [slot]'s name and place in one write, and returns the empty bookmark. Deleting an empty one changes
+     * nothing.
+     */
+    @NativeCoroutines
+    suspend fun deleteReadingBookmark(slot: ReadingBookmarkSlot): ReadingBookmark =
+        deleteReadingBookmark(slot, currentPlatformDateTime())
+
+    @NativeCoroutines
+    suspend fun deleteReadingBookmark(slot: ReadingBookmarkSlot, timestamp: PlatformDateTime): ReadingBookmark =
+        mutatingCall("Failed to delete reading bookmark") {
+            readingBookmarksRepository.deleteReadingBookmark(slot, timestamp)
         }
 
     @NativeCoroutines

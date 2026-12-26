@@ -383,6 +383,10 @@ mapping.
   draw a change before it's saved). The app remembers the last one used and passes it in. The page
   tables don't cover `WARSH` and `QALOUN`, so there the nearby guess skips ayah bookmarks and isn't
   made for an ayah.
+- `addReadingBookmark(slot, name, place)` saves a new bookmark's name and place in one write. It needs a
+  name, and throws `ReadingBookmarkInUseException` when the color already has a name or a place.
+  `deleteReadingBookmark(slot)` empties both in one write, and does nothing to an empty one;
+  `clearReadingBookmark(slot)` keeps the name. Each syncs as one update.
 - `setPageReadingBookmark(slot, page, mushaf)` throws `IllegalArgumentException` for a page the
   mushaf doesn't have.
 - A page is stored and synced with the mushaf it was set in (`mushafId`, such as 2 for

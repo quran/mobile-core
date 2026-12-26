@@ -30,6 +30,7 @@ import com.quran.shared.persistence.model.Note
 import com.quran.shared.persistence.model.NoteRange
 import com.quran.shared.persistence.model.PageReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmark
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.model.ReadingBookmarks
 import com.quran.shared.persistence.model.ReadingSession
@@ -1570,6 +1571,14 @@ private class ServiceReadingBookmarksRepository :
         slot: ReadingBookmarkSlot,
         timestamp: PlatformDateTime
     ): ReadingBookmark =
+        EmptyReadingBookmark(slot, null, timestamp, "reading-$slot")
+    override suspend fun addReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        name: String,
+        place: ReadingBookmarkPlace?,
+        timestamp: PlatformDateTime
+    ): ReadingBookmark = EmptyReadingBookmark(slot, name, timestamp, "reading-$slot")
+    override suspend fun deleteReadingBookmark(slot: ReadingBookmarkSlot, timestamp: PlatformDateTime): ReadingBookmark =
         EmptyReadingBookmark(slot, null, timestamp, "reading-$slot")
 }
 

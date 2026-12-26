@@ -1,7 +1,10 @@
 package com.quran.shared.persistence.repository.readingbookmark.repository
 
+import com.quran.shared.persistence.ReadingBookmarkInUseException
+import com.quran.shared.persistence.TextLengthLimitException
 import com.quran.shared.persistence.model.Mushaf
 import com.quran.shared.persistence.model.ReadingBookmark
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.model.ReadingBookmarks
 import com.quran.shared.persistence.util.PlatformDateTime
@@ -67,4 +70,26 @@ interface ReadingBookmarksRepository {
 
     @NativeCoroutines
     suspend fun clearReadingBookmark(slot: ReadingBookmarkSlot, timestamp: PlatformDateTime): ReadingBookmark
+
+    /**
+     * Gives [slot] a [name] and a [place], or no place yet, in one write. A page is returned in its own mushaf.
+     *
+     * @throws ReadingBookmarkInUseException when [slot] has a name or a place.
+     * @throws TextLengthLimitException when [name] is blank or too long.
+     * @throws IllegalArgumentException when [place] is a page its mushaf doesn't have.
+     */
+    @NativeCoroutines
+    suspend fun addReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        name: String,
+        place: ReadingBookmarkPlace?,
+        timestamp: PlatformDateTime
+    ): ReadingBookmark
+
+    /**
+     * Empties [slot]'s name and place in one write, and returns the empty bookmark. A slot that is already empty isn't
+     * written.
+     */
+    @NativeCoroutines
+    suspend fun deleteReadingBookmark(slot: ReadingBookmarkSlot, timestamp: PlatformDateTime): ReadingBookmark
 }

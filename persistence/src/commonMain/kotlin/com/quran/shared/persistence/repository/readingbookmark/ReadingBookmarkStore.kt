@@ -24,6 +24,14 @@ internal class ReadingBookmarkStore(private val database: SyncV2Database) {
     fun rename(slot: ReadingBookmarkSlot, name: String?, at: Long): Reading_bookmark =
         write(slot, at) { it.copy(name = name?.trimLikeServer()?.ifEmpty { null }) }
 
+    /** Sets the name and the location in one write. A null [location] leaves the stored one, as a rename does. */
+    fun add(slot: ReadingBookmarkSlot, name: String, location: ReadingLocation?, at: Long): Reading_bookmark =
+        write(slot, at) { Fields(name.trimLikeServer(), location ?: it.location) }
+
+    /** Empties the name and the location in one write; null, writing nothing, when the slot was never saved. */
+    fun delete(slot: ReadingBookmarkSlot, at: Long): Reading_bookmark? =
+        get(slot)?.let { write(slot, at) { Fields(name = null, location = null) } }
+
     /**
      * A write that leaves the slot's fields as they are (a rename to its own name, a set to its own location) is no
      * edit: it returns the row untouched, so `updated_at` stays and the sync engine's clock doesn't move.

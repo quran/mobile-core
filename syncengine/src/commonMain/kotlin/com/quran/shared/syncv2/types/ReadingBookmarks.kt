@@ -1,6 +1,7 @@
 package com.quran.shared.syncv2.types
 
 import com.quran.shared.logging.mobileSyncLogger
+import com.quran.shared.mutations.ServerTextLimit
 import com.quran.shared.mutations.trimLikeServer
 import com.quran.shared.syncv2.Change
 import com.quran.shared.syncv2.Field
@@ -198,7 +199,7 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
         val location = location(state)
         return when {
             state[SLOT] !in SLOTS -> "INVALID_SLOT"
-            (state.getOrNull(NAME)?.length ?: 0) > MAX_NAME_LENGTH -> "NAME_LENGTH"
+            (state.getOrNull(NAME)?.length ?: 0) > ServerTextLimit.READING_BOOKMARK_NAME.maxLength -> "NAME_LENGTH"
             (metadata(state)?.size ?: 0) > MAX_METADATA_KEYS -> "METADATA_SIZE"
             location == null -> null
             location.type !in TYPES -> "INVALID_LOCATION"
@@ -242,7 +243,6 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
         private const val AYAH = "ayah"
         private const val PAGE = "page"
         private val TYPES = setOf(AYAH, PAGE, "surah", "juz")
-        private const val MAX_NAME_LENGTH = 255
         private const val MAX_METADATA_KEYS = 10
         /** Managed by the server, which keeps it whatever a client sends. */
         private const val SOURCE = "source"
