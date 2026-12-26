@@ -26,6 +26,7 @@ import com.quran.shared.persistence.model.Mushaf
 import com.quran.shared.persistence.model.Note
 import com.quran.shared.persistence.model.ReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
+import com.quran.shared.persistence.model.ReadingBookmarks
 import com.quran.shared.persistence.model.ReadingSession
 import com.quran.shared.persistence.repository.PersistenceResetRepository
 import com.quran.shared.persistence.repository.importdata.PersistenceImportRepository
@@ -266,11 +267,11 @@ class QuranDataService internal constructor(
     val highlights: Flow<List<AyahHighlight>> get() = collectionBookmarksRepository.getHighlightsFlow()
 
     /**
-     * Flow of the three reading bookmark slots, page bookmarks as pages of [mushaf], the mushaf the app shows, mapped
-     * from whichever mushaf they were set in.
+     * Flow of the reading bookmarks, page bookmarks as pages of [mushaf], the mushaf the app shows, mapped from whichever
+     * mushaf they were set in. [ReadingBookmarks] answers which to show, which colors are free, and which to offer.
      */
     @NativeCoroutines
-    fun readingBookmarks(mushaf: Mushaf): Flow<List<ReadingBookmark>> = readingBookmarksRepository.getReadingBookmarksFlow(mushaf)
+    fun readingBookmarks(mushaf: Mushaf): Flow<ReadingBookmarks> = readingBookmarksRepository.getReadingBookmarksFlow(mushaf)
 
     /**
      * Flow of all collections with their bookmarks for the UI to observe.

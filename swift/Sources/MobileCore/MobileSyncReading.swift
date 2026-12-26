@@ -41,6 +41,61 @@ public struct MobileSyncReadingBookmark: Hashable, Sendable {
   }
 }
 
+/// The reading bookmarks at one moment, read in one mushaf, and the rules both apps share about them. It never
+/// changes: a new save gives a new one.
+///
+/// It keeps no memory of what the reader did: the app remembers the last bookmark used and passes it in.
+public struct MobileSyncReadingBookmarks: Hashable, Sendable {
+  // Kotlin objects aren't Sendable; this one never changes.
+  nonisolated(unsafe) private let bookmarks: ReadingBookmarks
+
+  /// All three as teal, red, orange, the empty ones included. One that was never saved has an empty `id` and
+  /// `Date.distantPast`.
+  public let all: [MobileSyncReadingBookmark]
+
+  /// Those with a name or a place, as teal, red, orange. If there are none, an empty teal.
+  public let enabled: [MobileSyncReadingBookmark]
+
+  /// The colors a new bookmark can take, in the same order. Empty when all three are in use.
+  public let slotsToAdd: [MobileSyncReadingBookmarkSlot]
+
+  /// - Parameters:
+  ///   - bookmarks: At most one per slot. A missing slot was never saved.
+  ///   - mushaf: The mushaf the app shows, which page bookmarks are pages of.
+  public init(_ bookmarks: [MobileSyncReadingBookmark], mushaf: MobileSyncMushaf) {
+    self.init(ReadingBookmarks(bookmarks: bookmarks.map(\.kotlinBookmark), mushaf: mushaf.kotlinMushaf))
+  }
+
+  /// The bookmark a button on `pages`, the pages on screen, acts on. The first of these:
+  /// 1. one on `pages`, a page bookmark or an ayah bookmark: `lastUsed`'s if it's there, or else the newest;
+  /// 2. `lastUsed`'s, even when it's empty, so one the reader just cleared stays on offer;
+  /// 3. the closest one behind the first page, when it's a clear choice;
+  /// 4. the most recently changed one with a place;
+  /// 5. the first of ``enabled``.
+  public func suggested(pages: [Int], lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
+    Self.known(
+      bookmarks.suggested(
+        pages: pages.map { KotlinInt(int: Int32(clamping: $0)) }, lastUsed: lastUsed?.kotlinSlot))
+  }
+
+  /// The bookmark a button on an ayah acts on, chosen as for pages. Only a bookmark on that very ayah is there; one
+  /// elsewhere on its page counts for the guess, after `lastUsed`'s.
+  ///
+  /// In ``MobileSyncMushaf/warsh`` and ``MobileSyncMushaf/qaloun`` MobileSync can't tell an ayah's page, so there is no
+  /// guess for an ayah, and ayah bookmarks aren't matched to pages.
+  public func suggested(sura: Int, ayah: Int, lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
+    Self.known(
+      bookmarks.suggested(
+        ayah: ReadingBookmarkPlaceAyah(sura: Int32(clamping: sura), ayah: Int32(clamping: ayah)),
+        lastUsed: lastUsed?.kotlinSlot))
+  }
+
+  /// A copy with one bookmark changed, to draw a change before it's saved.
+  public func replacing(_ bookmark: MobileSyncReadingBookmark) -> Self {
+    Self(bookmarks.replacing(bookmark: bookmark.kotlinBookmark))
+  }
+}
+
 /// An ayah the user read.
 public struct MobileSyncReadingSession: Hashable, Sendable {
   public let id: String
@@ -105,6 +160,40 @@ extension MobileSyncReadingBookmark {
       name: bookmark.name,
       lastUpdated: bookmark.lastUpdated
     )
+  }
+}
+
+extension MobileSyncReadingBookmark {
+  var kotlinBookmark: any ReadingBookmark {
+    switch placement {
+    case .ayah(let sura, let ayah):
+      AyahReadingBookmark(
+        sura: Int32(clamping: sura), ayah: Int32(clamping: ayah), lastUpdated: lastUpdated, id: id,
+        slot: slot.kotlinSlot, name: name)
+    case .page(let page, let mushaf):
+      PageReadingBookmark(
+        page: Int32(clamping: page), mushaf: mushaf.kotlinMushaf, lastUpdated: lastUpdated, id: id,
+        slot: slot.kotlinSlot, name: name)
+    case .unplaced:
+      EmptyReadingBookmark(slot: slot.kotlinSlot, name: name, lastUpdated: lastUpdated, id: id)
+    }
+  }
+}
+
+extension MobileSyncReadingBookmarks {
+  init(_ bookmarks: ReadingBookmarks) {
+    self.bookmarks = bookmarks
+    all = bookmarks.all.map(Self.known)
+    enabled = bookmarks.enabled.map(Self.known)
+    slotsToAdd = bookmarks.slotsToAdd.compactMap(MobileSyncReadingBookmarkSlot.init)
+  }
+
+  /// The slots, kinds and mushafs are fixed when the package is built, and the tests map every one.
+  private static func known(_ bookmark: any ReadingBookmark) -> MobileSyncReadingBookmark {
+    guard let known = MobileSyncReadingBookmark(bookmark) else {
+      preconditionFailure("Unknown reading bookmark \(type(of: bookmark))")
+    }
+    return known
   }
 }
 

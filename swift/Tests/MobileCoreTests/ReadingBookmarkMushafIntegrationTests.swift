@@ -75,7 +75,7 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
     }
 
     let bookmarks = try await readingBookmarks(in: .madani1440)
-    XCTAssertEqual(bookmarks, [], "A slot that was never set isn't listed")
+    XCTAssertEqual(bookmarks, MobileSyncReadingBookmarks([], mushaf: .madani1440), "Nothing was saved")
   }
 
   func testPageTooLargeForMobileSyncThrowsInvalidArgument() async throws {
@@ -85,7 +85,7 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
     } catch MobileSyncDataError.invalidArgument {}
 
     let bookmarks = try await readingBookmarks(in: .madani1440)
-    XCTAssertEqual(bookmarks, [])
+    XCTAssertEqual(bookmarks, MobileSyncReadingBookmarks([], mushaf: .madani1440))
   }
 
   func testRenameReturnsThePageInTheGivenMushaf() async throws {
@@ -114,19 +114,21 @@ final class ReadingBookmarkMushafIntegrationTests: XCTestCase {
 
     XCTAssertEqual(result.readingBookmarksImported, 1)
     let bookmarks = try await readingBookmarks(in: .madani1440)
-    XCTAssertEqual(bookmarks.map(\.slot), [.teal])
-    XCTAssertEqual(bookmarks.first?.placement, .page(536, mushaf: .madani1440))
-    XCTAssertEqual(bookmarks.first?.name, "Morning")
+    XCTAssertEqual(bookmarks.enabled.map(\.slot), [.teal])
+    XCTAssertEqual(bookmarks.enabled.first?.placement, .page(536, mushaf: .madani1440))
+    XCTAssertEqual(bookmarks.enabled.first?.name, "Morning")
+    XCTAssertEqual(bookmarks.slotsToAdd, [.red, .orange])
   }
 
   private func tealPlacement(in mushaf: MobileSyncMushaf) async throws
     -> MobileSyncReadingBookmark.Placement?
   {
-    try await readingBookmarks(in: mushaf).first { $0.slot == .teal }?.placement
+    try await readingBookmarks(in: mushaf).all.first { $0.slot == .teal }?.placement
   }
 
-  private func readingBookmarks(in mushaf: MobileSyncMushaf) async throws -> [MobileSyncReadingBookmark] {
-    try await database.quranDataService.readingBookmarksSequence(mushaf: mushaf).makeAsyncIterator().next() ?? []
+  private func readingBookmarks(in mushaf: MobileSyncMushaf) async throws -> MobileSyncReadingBookmarks {
+    let bookmarks = try await database.quranDataService.readingBookmarksSequence(mushaf: mushaf).makeAsyncIterator().next()
+    return try XCTUnwrap(bookmarks)
   }
 
   private func date(_ seconds: TimeInterval) -> Date {

@@ -359,12 +359,16 @@ class ReadingBookmarksRepositoryTest {
     }
 
     @Test
-    fun `reading bookmarks flow emits the slots`() = runTest {
-        repository.setAyahReadingBookmark(ReadingBookmarkSlot.ORANGE, 2, 255, at(100))
+    fun `reading bookmarks flow emits all three slots, read in its mushaf`() = runTest {
+        val unsaved = repository.getReadingBookmarksFlow(Mushaf.INDOPAK_15_LINES).first()
+        repository.setPageReadingBookmark(ReadingBookmarkSlot.ORANGE, 536, Mushaf.MADANI_1440, at(100))
 
-        val bookmark = assertIs<AyahReadingBookmark>(repository.getReadingBookmarksFlow(Mushaf.MADANI_1440).first().single())
+        val saved = repository.getReadingBookmarksFlow(Mushaf.INDOPAK_15_LINES).first()
 
-        assertEquals(ReadingBookmarkSlot.ORANGE, bookmark.slot)
+        assertEquals(listOf("", "", ""), unsaved.all.map { it.id })
+        assertEquals(3, saved.all.size)
+        assertEquals(537 to Mushaf.INDOPAK_15_LINES, assertIs<PageReadingBookmark>(saved.enabled.single()).let { it.page to it.mushaf })
+        assertEquals(saved.enabled.single(), saved.suggested(listOf(537), lastUsed = null))
     }
 
     private fun rows() = database.synced.readingBookmarksQueries.all().executeAsList()

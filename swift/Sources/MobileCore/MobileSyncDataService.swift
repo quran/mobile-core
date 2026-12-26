@@ -36,15 +36,15 @@ public struct MobileSyncDataService: @unchecked Sendable {
     sequence(asyncSequence(for: service.highlights)) { $0.compactMap(MobileSyncAyahHighlight.init) }
   }
 
-  /// The reading-bookmark slots that have ever been written, after every change; a slot that was never written
-  /// isn't in the list, and a cleared slot stays listed as ``MobileSyncReadingBookmark/Placement/unplaced``.
+  /// The reading bookmarks, after every change. ``MobileSyncReadingBookmarks`` answers which to show, which colors
+  /// are free, and which to offer.
   /// Page bookmarks are pages of `mushaf`, the mushaf the app shows, mapped from whichever mushaf they were set
   /// in. A page `mushaf` can't show comes back ``MobileSyncReadingBookmark/Placement/unplaced``.
   public func readingBookmarksSequence(mushaf: MobileSyncMushaf)
-    -> MobileSyncAsyncSequence<[MobileSyncReadingBookmark]>
+    -> MobileSyncAsyncSequence<MobileSyncReadingBookmarks>
   {
     sequence(asyncSequence(for: service.readingBookmarks(mushaf: mushaf.kotlinMushaf))) {
-      $0.compactMap(MobileSyncReadingBookmark.init)
+      MobileSyncReadingBookmarks($0)
     }
   }
 

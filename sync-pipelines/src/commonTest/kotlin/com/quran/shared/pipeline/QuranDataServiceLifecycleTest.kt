@@ -31,6 +31,7 @@ import com.quran.shared.persistence.model.NoteRange
 import com.quran.shared.persistence.model.PageReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
+import com.quran.shared.persistence.model.ReadingBookmarks
 import com.quran.shared.persistence.model.ReadingSession
 import com.quran.shared.persistence.repository.PersistenceResetRepository
 import com.quran.shared.persistence.model.BookmarkCollectionsReplacementResult
@@ -1533,7 +1534,8 @@ private class ServiceBookmarksRepository : BookmarksRepository {
 private class ServiceReadingBookmarksRepository :
     ReadingBookmarksRepository {
     override suspend fun getReadingBookmarks(mushaf: Mushaf): List<ReadingBookmark> = emptyList()
-    override fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<List<ReadingBookmark>> = MutableStateFlow(emptyList())
+    override fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<ReadingBookmarks> =
+        MutableStateFlow(ReadingBookmarks(emptyList(), mushaf))
     override suspend fun setAyahReadingBookmark(
         slot: ReadingBookmarkSlot,
         sura: Int,

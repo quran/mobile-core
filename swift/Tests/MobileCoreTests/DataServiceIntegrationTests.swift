@@ -100,9 +100,9 @@ final class DataServiceIntegrationTests: XCTestCase {
     XCTAssertEqual(cleared.placement, .unplaced)
     XCTAssertEqual(named.placement, .unplaced)
     XCTAssertEqual(named.name, "Review")
-    let stored = try await first(database.quranDataService.readingBookmarksSequence(mushaf: .madani1440)) ?? []
-    XCTAssertTrue(stored.contains(renamed))
-    XCTAssertTrue(stored.contains(named))
+    let stored = try await first(database.quranDataService.readingBookmarksSequence(mushaf: .madani1440))
+    XCTAssertEqual(stored?.all, [renamed, named, cleared])
+    XCTAssertEqual(stored?.enabled, [renamed, named])
   }
 
   func testReadingSessions() async throws {

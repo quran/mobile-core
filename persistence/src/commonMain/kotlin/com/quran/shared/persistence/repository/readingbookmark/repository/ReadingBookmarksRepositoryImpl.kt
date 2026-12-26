@@ -8,6 +8,7 @@ import com.quran.shared.persistence.model.Mushaf
 import com.quran.shared.persistence.model.PageReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
+import com.quran.shared.persistence.model.ReadingBookmarks
 import com.quran.shared.persistence.model.toReadingBookmarkSlot
 import com.quran.shared.persistence.repository.readingbookmark.ReadingBookmarkStore
 import com.quran.shared.persistence.repository.readingbookmark.location
@@ -41,10 +42,8 @@ class ReadingBookmarksRepositoryImpl(
     override suspend fun getReadingBookmarks(mushaf: Mushaf): List<ReadingBookmark> =
         withContext(Dispatchers.IO) { store.all().mapNotNull { it.toReadingBookmark(mushaf) } }
 
-    override fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<List<ReadingBookmark>> =
-        database.readingBookmarksQueries.all().asFlow().map {
-            withContext(Dispatchers.IO) { store.all().mapNotNull { row -> row.toReadingBookmark(mushaf) } }
-        }
+    override fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<ReadingBookmarks> =
+        database.readingBookmarksQueries.all().asFlow().map { ReadingBookmarks(getReadingBookmarks(mushaf), mushaf) }
 
     override suspend fun setAyahReadingBookmark(slot: ReadingBookmarkSlot, sura: Int, ayah: Int): ReadingBookmark =
         setAyahReadingBookmark(slot, sura, ayah, currentPlatformDateTime())

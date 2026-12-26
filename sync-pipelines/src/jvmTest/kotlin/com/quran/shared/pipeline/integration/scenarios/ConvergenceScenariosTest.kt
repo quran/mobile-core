@@ -68,7 +68,7 @@ class ConvergenceScenariosTest {
         phone.data.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "  Juz 30  ", Mushaf.MADANI_1440)
         assertSucceeded(phone.syncNow())
         assertEquals(listOf("Juz 30"), server.state(ALICE).readingBookmarks.map { it.name })
-        assertEquals(listOf("Juz 30"), phone.data.readingBookmarks(Mushaf.MADANI_1440).first().map { it.name }, "name after the push")
+        assertEquals(listOf("Juz 30"), phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.map { it.name }, "name after the push")
 
         val again = phone.syncNow()
         assertSucceeded(again)

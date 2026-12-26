@@ -3,6 +3,7 @@ package com.quran.shared.persistence.repository.readingbookmark.repository
 import com.quran.shared.persistence.model.Mushaf
 import com.quran.shared.persistence.model.ReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
+import com.quran.shared.persistence.model.ReadingBookmarks
 import com.quran.shared.persistence.util.PlatformDateTime
 import com.rickclephas.kmp.nativecoroutines.NativeCoroutines
 import kotlinx.coroutines.flow.Flow
@@ -12,11 +13,12 @@ import kotlinx.coroutines.flow.Flow
  * returns pages of it, mapped from whichever mushaf they were set in.
  */
 interface ReadingBookmarksRepository {
+    /** The slots that were ever saved. */
     @NativeCoroutines
     suspend fun getReadingBookmarks(mushaf: Mushaf): List<ReadingBookmark>
 
     @NativeCoroutines
-    fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<List<ReadingBookmark>>
+    fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<ReadingBookmarks>
 
     @NativeCoroutines
     suspend fun setAyahReadingBookmark(

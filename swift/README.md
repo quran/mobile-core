@@ -89,6 +89,21 @@ and `renameReadingBookmark(slot:name:mushaf:)` return page bookmarks as pages of
 mushaf they were set in, here or on Quran.com; a page it can't show comes back `.unplaced`. Setting a page the
 mushaf doesn't have throws `MobileSyncDataError.invalidArgument`, and importing one skips it.
 
+The sequence yields a `MobileSyncReadingBookmarks`, a value that never changes and answers what both apps ask:
+
+```swift
+for try await bookmarks in data.readingBookmarksSequence(mushaf: .madani1440) {
+  bookmarks.enabled // The ones to show, as teal, red, orange. An empty teal when none has a name or a place.
+  bookmarks.slotsToAdd // The colors a new one can take. Empty: all three are in use.
+  bookmarks.suggested(pages: [100], lastUsed: .red) // The one a button on page 100 acts on.
+  bookmarks.suggested(sura: 2, ayah: 255, lastUsed: nil) // The one a button on 2:255 acts on.
+  bookmarks.all // All three, the empty ones included.
+}
+```
+
+The app remembers the last one used and passes it in. `replacing(_:)` gives a copy with one bookmark changed, to draw
+a change before it's saved.
+
 `MobileSyncDataService` also covers updating and deleting notes and collections, removing collection bookmarks
 and highlights, renaming and clearing reading bookmarks, adding and updating reading sessions, and importing local
 data (`importData(_:deleteExisting:trackHistory:)`). Calls that create, add, set, update, rename or clear take a

@@ -42,7 +42,7 @@ data class UserDataSnapshot(
                     .map { c -> collection(c.collection.name, c.bookmarks.map { "${it.sura}:${it.ayah}" }) }.sorted(),
                 highlights = service.highlights.first().map { "${it.sura}:${it.ayah} ${it.color.name.lowercase()}" }.sorted(),
                 sessions = service.readingSessions.first().map { "${it.sura}:${it.ayah}" }.sorted(),
-                readingBookmarks = service.readingBookmarks(Mushaf.MADANI_1440).first().mapNotNull { bookmark ->
+                readingBookmarks = service.readingBookmarks(Mushaf.MADANI_1440).first().all.mapNotNull { bookmark ->
                     val location = when (bookmark) {
                         is AyahReadingBookmark -> "ayah:${bookmark.sura}:${bookmark.ayah}"
                         is PageReadingBookmark -> "page:${bookmark.page}"

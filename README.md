@@ -376,6 +376,13 @@ mapping.
   Riwayah app builds don't sync. If one did, today's backend rejects these ids, so the change is
   held and never reaches the server; a backend that accepts them but keeps only the page group
   would relabel the page as a 1440 page until it keeps the mushaf id (quran/mobile-sync#354).
+- `readingBookmarks(mushaf)` emits a `ReadingBookmarks`, a read-only object with the rules both apps
+  share: `all` (always three), `enabled` (those with a name or a place, or an empty Teal), both as
+  Teal, Red, Orange, `slotsToAdd` (the colors a new one can take), `suggested(pages, lastUsed)` and
+  `suggested(ayah, lastUsed)` (the one a button there acts on), and `replacing(bookmark)` (a copy, to
+  draw a change before it's saved). The app remembers the last one used and passes it in. The page
+  tables don't cover `WARSH` and `QALOUN`, so there the nearby guess skips ayah bookmarks and isn't
+  made for an ayah.
 - `setPageReadingBookmark(slot, page, mushaf)` throws `IllegalArgumentException` for a page the
   mushaf doesn't have.
 - A page is stored and synced with the mushaf it was set in (`mushafId`, such as 2 for

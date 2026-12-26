@@ -27,7 +27,7 @@ class ReadingBookmarkScenariosTest {
 
         val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
         assertEquals(Triple("ayah", 18, 10), Triple(slot.type, slot.key, slot.verse))
-        val onTablet = assertIs<AyahReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().single())
+        val onTablet = assertIs<AyahReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
         assertEquals(Triple(ReadingBookmarkSlot.TEAL, 18, 10), Triple(onTablet.slot, onTablet.sura, onTablet.ayah))
         assertConverged(ALICE, phone, tablet)
     }
@@ -46,7 +46,7 @@ class ReadingBookmarkScenariosTest {
         val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
         assertFalse(slot.isPlaced)
         assertEquals("Khatm", slot.name)
-        val onTablet = assertIs<EmptyReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().single())
+        val onTablet = assertIs<EmptyReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
         assertEquals(ReadingBookmarkSlot.TEAL to "Khatm", onTablet.slot to onTablet.name)
         assertEquals(emptyList(), server.requests.filter { it.status == 404 }, "no 404")
         assertConverged(ALICE, phone, tablet)
@@ -62,7 +62,7 @@ class ReadingBookmarkScenariosTest {
 
         val slot = server.state(ALICE).readingBookmarks.single { it.slot == 2 }
         assertEquals(Triple("page", "pages_604", 300), Triple(slot.type, slot.group, slot.key))
-        val onTablet = assertIs<PageReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().single())
+        val onTablet = assertIs<PageReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
         assertEquals(ReadingBookmarkSlot.ORANGE to 300, onTablet.slot to onTablet.page)
         assertConverged(ALICE, phone, tablet)
     }
@@ -76,7 +76,7 @@ class ReadingBookmarkScenariosTest {
         assertSucceeded(tablet.syncNow())
 
         assertEquals("Khatm", server.state(ALICE).readingBookmarks.single { it.slot == 3 }.name)
-        val onTablet = tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().single()
+        val onTablet = tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
         assertEquals(ReadingBookmarkSlot.RED to "Khatm", onTablet.slot to onTablet.name)
         assertConverged(ALICE, phone, tablet)
     }
@@ -94,7 +94,7 @@ class ReadingBookmarkScenariosTest {
         val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
         assertEquals(36 to 1, slot.key to slot.verse)
         listOf(phone, tablet).forEach {
-            val bookmark = assertIs<AyahReadingBookmark>(it.data.readingBookmarks(Mushaf.MADANI_1440).first().single(), it.name)
+            val bookmark = assertIs<AyahReadingBookmark>(it.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single(), it.name)
             assertEquals(36 to 1, bookmark.sura to bookmark.ayah, it.name)
         }
         assertConverged(ALICE, phone, tablet)
@@ -111,7 +111,7 @@ class ReadingBookmarkScenariosTest {
         assertEquals(0, runs.sumOf { it.posts }, "nothing pushed back")
         val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
         assertEquals(Triple("page", "pages_548", 300), Triple(slot.type, slot.group, slot.key), "the server keeps the IndoPak page")
-        val onPhone = assertIs<PageReadingBookmark>(phone.data.readingBookmarks(Mushaf.MADANI_1440).first().single())
+        val onPhone = assertIs<PageReadingBookmark>(phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
         assertEquals(333 to Mushaf.MADANI_1440, onPhone.page to onPhone.mushaf, "the Madani page with page 300's verses")
     }
 
@@ -128,7 +128,7 @@ class ReadingBookmarkScenariosTest {
         assertSucceeded(phone.syncWhileHeld(gate) { phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.TEAL, 67, 1, at(2_000)) })
 
         syncUntilQuiescent(phone)
-        val onPhone = assertIs<AyahReadingBookmark>(phone.data.readingBookmarks(Mushaf.MADANI_1440).first().single())
+        val onPhone = assertIs<AyahReadingBookmark>(phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
         assertEquals(67 to 1, onPhone.sura to onPhone.ayah, "the latest slot on the phone")
         val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
         assertEquals(67 to 1, slot.key to slot.verse, "the latest slot on the server")
@@ -145,8 +145,8 @@ class ReadingBookmarkScenariosTest {
         runs.forEach(::assertSucceeded)
         assertEquals(0, runs.sumOf { it.posts }, "the pages_548 echo pushes nothing back")
 
-        val madani = assertIs<PageReadingBookmark>(phone.data.readingBookmarks(Mushaf.MADANI_1440).first().single())
-        val indoPak = assertIs<PageReadingBookmark>(phone.data.readingBookmarks(Mushaf.INDOPAK_15_LINES).first().single())
+        val madani = assertIs<PageReadingBookmark>(phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
+        val indoPak = assertIs<PageReadingBookmark>(phone.data.readingBookmarks(Mushaf.INDOPAK_15_LINES).first().enabled.single())
         assertEquals(371 to Mushaf.MADANI_1440, madani.page to madani.mushaf)
         assertEquals(372 to Mushaf.INDOPAK_15_LINES, indoPak.page to indoPak.mushaf)
     }
@@ -166,7 +166,7 @@ class ReadingBookmarkScenariosTest {
         assertEquals(537 to Mushaf.INDOPAK_15_LINES, set.page to set.mushaf)
         val slot = server.state(ALICE).readingBookmarks.single { it.slot == 2 }
         assertEquals("pages_610" to 536, slot.group to slot.key)
-        val onTablet = assertIs<PageReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().single())
+        val onTablet = assertIs<PageReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
         assertEquals(536 to Mushaf.MADANI_1440, onTablet.page to onTablet.mushaf)
     }
 
@@ -189,8 +189,8 @@ class ReadingBookmarkScenariosTest {
         assertEquals(0, echoes.sumOf { it.posts }, "the echo pushes nothing back")
         val slot = server.state(ALICE).readingBookmarks.single { it.slot == 3 }
         assertEquals(Triple("pages_604", 585, 2), Triple(slot.group, slot.key, slot.mushafId))
-        val madani = assertIs<PageReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().single())
-        val indoPak = assertIs<PageReadingBookmark>(tablet.data.readingBookmarks(Mushaf.INDOPAK_15_LINES).first().single())
+        val madani = assertIs<PageReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
+        val indoPak = assertIs<PageReadingBookmark>(tablet.data.readingBookmarks(Mushaf.INDOPAK_15_LINES).first().enabled.single())
         assertEquals(585 to Mushaf.MADANI_1440, madani.page to madani.mushaf)
         assertEquals(591 to Mushaf.INDOPAK_15_LINES, indoPak.page to indoPak.mushaf)
         assertConverged(ALICE, phone, tablet)
@@ -209,7 +209,7 @@ class ReadingBookmarkScenariosTest {
 
         runs.forEach(::assertSucceeded)
         assertEquals(1, runs.sumOf { it.posts }, "only the set; its echo pushed nothing")
-        val indoPak = assertIs<PageReadingBookmark>(phone.data.readingBookmarks(Mushaf.INDOPAK_15_LINES).first().single())
+        val indoPak = assertIs<PageReadingBookmark>(phone.data.readingBookmarks(Mushaf.INDOPAK_15_LINES).first().enabled.single())
         assertEquals(590, indoPak.page, "read from the 1440 layout")
     }
 
@@ -232,10 +232,10 @@ class ReadingBookmarkScenariosTest {
         val slot = server.state(ALICE).readingBookmarks.single { it.slot == 2 }
         assertEquals("pages_604" to 302, slot.group to slot.key)
         listOf(phone, tablet).forEach { device ->
-            val shemerly = assertIs<PageReadingBookmark>(device.data.readingBookmarks(Mushaf.SHEMERLY).first().single(), device.name)
+            val shemerly = assertIs<PageReadingBookmark>(device.data.readingBookmarks(Mushaf.SHEMERLY).first().enabled.single(), device.name)
             assertEquals(250 to Mushaf.SHEMERLY, shemerly.page to shemerly.mushaf, device.name)
         }
-        val madani = assertIs<PageReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().single())
+        val madani = assertIs<PageReadingBookmark>(tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
         assertEquals(302, madani.page)
         assertConverged(ALICE, phone, tablet)
     }
@@ -257,9 +257,9 @@ class ReadingBookmarkScenariosTest {
         assertEquals(listOf(422), server.posts("phone").map { it.status }.distinct(), "the backend rejects mushaf 20")
         assertEquals(0, runs[1].posts, "held: not sent again")
         assertEquals(emptyList(), server.state(ALICE).readingBookmarks, "nothing reaches the server")
-        val warsh = assertIs<PageReadingBookmark>(phone.data.readingBookmarks(Mushaf.WARSH).first().single())
+        val warsh = assertIs<PageReadingBookmark>(phone.data.readingBookmarks(Mushaf.WARSH).first().enabled.single())
         assertEquals(300 to Mushaf.WARSH, warsh.page to warsh.mushaf)
-        assertIs<EmptyReadingBookmark>(phone.data.readingBookmarks(Mushaf.MADANI_1440).first().single())
+        assertIs<EmptyReadingBookmark>(phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
     }
 
     /**
@@ -272,7 +272,7 @@ class ReadingBookmarkScenariosTest {
         phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.TEAL, 78, 1, at(0))
         phone.data.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Juz 30", Mushaf.MADANI_1440, at(0))
         syncUntilQuiescent(phone)
-        val synced = phone.data.readingBookmarks(Mushaf.MADANI_1440).first().single()
+        val synced = phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
 
         val renamed = phone.data.renameReadingBookmark(ReadingBookmarkSlot.TEAL, " Juz 30 \n", Mushaf.MADANI_1440, at(5_000))
         val placed = phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.TEAL, 78, 1, at(6_000))
@@ -281,7 +281,7 @@ class ReadingBookmarkScenariosTest {
         assertSucceeded(run)
         assertEquals(0, run.posts, "nothing pushed")
         assertEquals(listOf(synced, synced), listOf(renamed, placed), "the slot as it was, its time included")
-        assertEquals(synced, phone.data.readingBookmarks(Mushaf.MADANI_1440).first().single())
+        assertEquals(synced, phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single())
         assertConverged(ALICE, phone)
     }
 }
