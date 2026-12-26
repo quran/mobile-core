@@ -53,6 +53,8 @@ class ReadingBookmarks(bookmarks: List<ReadingBookmark>, private val mushaf: Mus
 
     override fun hashCode(): Int = 31 * all.hashCode() + mushaf.hashCode()
 
+    override fun toString(): String = "ReadingBookmarks(mushaf=$mushaf, all=$all)"
+
     private fun suggested(
         lastUsed: ReadingBookmarkSlot?,
         guessPages: List<Int>,

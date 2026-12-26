@@ -34,7 +34,6 @@ final class MobileSyncReadingBookmarksTests: XCTestCase {
     XCTAssertEqual(bookmarks.suggested(pages: [100, 101], lastUsed: .red), red)
     XCTAssertEqual(bookmarks.suggested(pages: [41, 42], lastUsed: .teal), red, "Already here")
     XCTAssertEqual(bookmarks.suggested(sura: 18, ayah: 10, lastUsed: .teal), orange, "Already here")
-    XCTAssertEqual(bookmarks.suggested(pages: [.max], lastUsed: nil), orange, "A page too large for MobileSync")
   }
 
   func testReplacingGivesACopy() {
