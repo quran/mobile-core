@@ -92,17 +92,16 @@ final class DataServiceIntegrationTests: XCTestCase {
     let cleared = try await database.quranDataService.clearReadingBookmark(slot: .orange)
     let named = try await database.quranDataService.renameReadingBookmark(slot: .red, name: "Review", mushaf: .madani1440)
 
-    XCTAssertEqual(ayah.placement, .ayah(sura: 36, ayah: 1))
+    XCTAssertEqual(ayah.place, .ayah(sura: 36, ayah: 1))
     XCTAssertEqual(ayah.lastUpdated, date(100))
-    XCTAssertEqual(page.placement, .page(42, mushaf: .madani1440))
-    XCTAssertEqual(renamed.placement, .ayah(sura: 36, ayah: 1))
+    XCTAssertEqual(page.place, .page(42, mushaf: .madani1440))
+    XCTAssertEqual(renamed.place, .ayah(sura: 36, ayah: 1))
     XCTAssertEqual(renamed.name, "Daily")
-    XCTAssertEqual(cleared.placement, .unplaced)
-    XCTAssertEqual(named.placement, .unplaced)
+    XCTAssertNil(cleared.place)
+    XCTAssertNil(named.place)
     XCTAssertEqual(named.name, "Review")
-    let stored = try await first(database.quranDataService.readingBookmarksSequence(mushaf: .madani1440)) ?? []
-    XCTAssertTrue(stored.contains(renamed))
-    XCTAssertTrue(stored.contains(named))
+    let stored = try await first(database.quranDataService.readingBookmarksSequence(mushaf: .madani1440))
+    XCTAssertEqual(stored?.all, [renamed, named, cleared])
   }
 
   func testReadingSessions() async throws {

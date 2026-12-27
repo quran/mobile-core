@@ -8,6 +8,7 @@ import com.quran.shared.persistence.input.ImportReadingBookmark
 import com.quran.shared.persistence.input.ImportReadingSession
 import com.quran.shared.persistence.model.AyahHighlightColor
 import com.quran.shared.persistence.model.Mushaf
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.repository.importdata.ImportFingerprint
 import com.quran.shared.persistence.util.toPlatform
@@ -44,25 +45,19 @@ class ImportFingerprintTest {
         assertEquals(
             "v1:956c90f53e9b0756d41c39df3ea185082056cd5ae1059f777ac21f8e75199270",
             ImportFingerprint.readingBookmark(
-                ImportReadingBookmark.Ayah(
-                    sura = 2,
-                    ayah = 255,
-                    lastUpdated = at(0),
-                    slot = ReadingBookmarkSlot.TEAL,
-                    name = null
-                )
+                ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Ayah(2, 255), at(0), name = null)
             )
         )
         assertEquals(
             "v1:20dc47280585a5a805f08cc30a0a098c82393c8f0d955e8afa8b1bd8cf25ea5f",
             ImportFingerprint.readingBookmark(
-                ImportReadingBookmark.Ayah(
-                    sura = 2,
-                    ayah = 255,
-                    lastUpdated = at(0),
-                    slot = ReadingBookmarkSlot.TEAL,
-                    name = ""
-                )
+                ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Ayah(2, 255), at(0), name = "")
+            )
+        )
+        assertEquals(
+            "v1:ba7484c015a97bbe9fb0d4158398929dbe1b44f8ec2a8f645b6fa97b028f9f74",
+            ImportFingerprint.readingBookmark(
+                ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Ayah(2, 255), at(0), name = "Khatmah")
             )
         )
     }
@@ -71,9 +66,15 @@ class ImportFingerprintTest {
     fun `a page fingerprint is stable and carries its mushaf`() {
         assertEquals(
             "v1:e22942e0fa961250135cecf13590120d8d84820ee06e663a4bf5977113dbf94d",
-            ImportFingerprint.readingBookmark(ImportReadingBookmark.Page(300, Mushaf.INDOPAK_15_LINES, at(0), ReadingBookmarkSlot.TEAL))
+            ImportFingerprint.readingBookmark(ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(300, Mushaf.INDOPAK_15_LINES), at(0)))
         )
-        val fingerprints = Mushaf.entries.map { ImportFingerprint.readingBookmark(ImportReadingBookmark.Page(300, it, at(0), ReadingBookmarkSlot.TEAL)) }
+        assertEquals(
+            "v1:a5d2d4d5614a84ce5b62fb6534e3dd99e2184c74dac3c382f89123b447a4bffd",
+            ImportFingerprint.readingBookmark(
+                ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(300, Mushaf.INDOPAK_15_LINES), at(0), name = "Khatmah")
+            )
+        )
+        val fingerprints = Mushaf.entries.map { ImportFingerprint.readingBookmark(ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(300, it), at(0))) }
         assertEquals(Mushaf.entries.size, fingerprints.toSet().size)
     }
 

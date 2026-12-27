@@ -12,6 +12,7 @@ import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.model.ReadingSession
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
 
 class SyncViewModel(
     private val authService: SyncAuthService,
@@ -23,7 +24,7 @@ class SyncViewModel(
     
     val mushaf: Mushaf = Mushaf.MADANI_1440
 
-    val readingBookmarks: Flow<List<ReadingBookmark>> = service.readingBookmarks(mushaf)
+    val readingBookmarks: Flow<List<ReadingBookmark>> = service.readingBookmarks(mushaf).map { it.all }
     
     val collectionsWithBookmarks: Flow<List<CollectionWithAyahBookmarks>> =
         service.collectionsWithBookmarks

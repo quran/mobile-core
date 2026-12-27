@@ -3,6 +3,7 @@ package com.quran.shared.persistence.util
 import kotlinx.datetime.toNSDate
 import platform.Foundation.NSTimeIntervalSince1970
 import platform.Foundation.NSDate
+import platform.Foundation.distantPast
 import kotlin.math.roundToLong
 import kotlin.time.Instant
 
@@ -15,3 +16,5 @@ actual fun PlatformDateTime.fromPlatform(): Instant {
 }
 
 actual fun Instant.toPlatform(): PlatformDateTime = toNSDate()
+
+internal actual fun distantPastPlatformDateTime(): PlatformDateTime = NSDate.distantPast

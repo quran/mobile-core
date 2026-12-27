@@ -5,3 +5,4 @@ import kotlin.time.Instant
 actual typealias PlatformDateTime = Instant
 actual fun PlatformDateTime.fromPlatform(): Instant = this
 actual fun PlatformDateTime.toPlatform(): PlatformDateTime = this
+internal actual fun distantPastPlatformDateTime(): PlatformDateTime = Instant.DISTANT_PAST

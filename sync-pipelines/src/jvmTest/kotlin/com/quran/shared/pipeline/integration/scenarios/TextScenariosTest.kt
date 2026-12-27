@@ -250,7 +250,7 @@ class TextScenariosTest {
     /** Slot 1's name on the server, then on each device. */
     private suspend fun SyncScenario.slotOneNames(vararg devices: SyncDevice): List<String?> =
         listOf(server.state(ALICE).readingBookmarks.singleOrNull { it.slot == 1 }?.name) +
-            devices.map { device -> device.data.readingBookmarks(Mushaf.MADANI_1440).first().singleOrNull { it.slot == ReadingBookmarkSlot.TEAL }?.name }
+            devices.map { device -> device.data.readingBookmarks(Mushaf.MADANI_1440).first().all.single { it.slot == ReadingBookmarkSlot.TEAL }.name }
 
     private fun TextLengthLimitException.parts(): List<Any> = listOf(field, bound, limit, length)
 }

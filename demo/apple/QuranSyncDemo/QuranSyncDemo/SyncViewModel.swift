@@ -47,11 +47,11 @@ class SyncViewModel: ObservableObject {
                     return
                 }
                 do {
-                    for try await list in asyncSequence(for: quranDataService.readingBookmarks(mushaf: mushaf)) {
+                    for try await bookmarks in asyncSequence(for: quranDataService.readingBookmarks(mushaf: mushaf)) {
                         guard let self = self else {
                             break
                         }
-                        self.readingBookmarks = list as [Shared.ReadingBookmark]
+                        self.readingBookmarks = bookmarks.all
                     }
                 } catch {
                     print("SyncViewModel: Error observing reading bookmarks: \(type(of: error))")

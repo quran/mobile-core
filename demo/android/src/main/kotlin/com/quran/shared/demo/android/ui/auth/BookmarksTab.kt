@@ -9,10 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.quran.shared.persistence.model.AyahReadingBookmark
-import com.quran.shared.persistence.model.EmptyReadingBookmark
-import com.quran.shared.persistence.model.PageReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmark
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 
 @Composable
@@ -109,9 +107,9 @@ private fun ReadingBookmarkCard(
 }
 
 private fun ReadingBookmark.displayText(): String? {
-    return when (this) {
-        is AyahReadingBookmark -> "Surah $sura, Ayah $ayah"
-        is PageReadingBookmark -> "Page $page"
-        is EmptyReadingBookmark -> null
+    return when (val place = place) {
+        is ReadingBookmarkPlace.Ayah -> "Surah ${place.sura}, Ayah ${place.ayah}"
+        is ReadingBookmarkPlace.Page -> "Page ${place.page}"
+        null -> null
     }
 }

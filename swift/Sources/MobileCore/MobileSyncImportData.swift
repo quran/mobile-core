@@ -121,26 +121,21 @@ public struct MobileSyncImportHighlight: Hashable, Sendable {
 }
 
 public struct MobileSyncImportReadingBookmark: Hashable, Sendable {
-  public enum Placement: Hashable, Sendable {
-    case ayah(sura: Int, ayah: Int)
-    /// A page of `mushaf`, numbered as ``MobileSyncMushaf`` describes. A page the mushaf doesn't have is skipped;
-    /// with `deleteExisting: true`, its slot then ends up cleared, like a slot the import leaves out.
-    case page(Int, mushaf: MobileSyncMushaf)
-  }
-
   public let slot: MobileSyncReadingBookmarkSlot
-  public let placement: Placement
+  /// A page its mushaf doesn't have is skipped; with `deleteExisting: true`, its slot then ends up cleared, like a slot
+  /// the import leaves out.
+  public let place: MobileSyncReadingBookmarkPlace
   public let lastUpdated: Date
   public let name: String?
 
   public init(
     slot: MobileSyncReadingBookmarkSlot,
-    placement: Placement,
+    place: MobileSyncReadingBookmarkPlace,
     lastUpdated: Date,
     name: String? = nil
   ) {
     self.slot = slot
-    self.placement = placement
+    self.place = place
     self.lastUpdated = lastUpdated
     self.name = name
   }
@@ -234,24 +229,14 @@ extension MobileSyncImportData {
           createdAt: $0.createdAt
         )
       },
-      readingBookmarks: readingBookmarks.compactMap(\.kotlinBookmark)
+      readingBookmarks: readingBookmarks.map(\.kotlinBookmark)
     )
   }
 }
 
 extension MobileSyncImportReadingBookmark {
-  /// `nil` for a page too large for MobileSync, which no mushaf has, so the import skips it.
-  var kotlinBookmark: ImportReadingBookmark? {
-    switch placement {
-    case let .ayah(sura, ayah):
-      ImportReadingBookmark.Ayah(
-        sura: Int32(sura), ayah: Int32(ayah), lastUpdated: lastUpdated, slot: slot.kotlinSlot, name: name)
-    case let .page(page, mushaf):
-      Int32(exactly: page).map {
-        ImportReadingBookmark.Page(
-          page: $0, mushaf: mushaf.kotlinMushaf, lastUpdated: lastUpdated, slot: slot.kotlinSlot, name: name)
-      }
-    }
+  var kotlinBookmark: ImportReadingBookmark {
+    ImportReadingBookmark(slot: slot.kotlinSlot, place: place.kotlinPlace, lastUpdated: lastUpdated, name: name)
   }
 }
 

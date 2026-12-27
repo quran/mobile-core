@@ -1,8 +1,7 @@
 package com.quran.shared.pipeline.integration
 
-import com.quran.shared.persistence.model.AyahReadingBookmark
 import com.quran.shared.persistence.model.Mushaf
-import com.quran.shared.persistence.model.PageReadingBookmark
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.pipeline.QuranDataService
 import com.quran.shared.pipeline.integration.server.CollectionRules
 import com.quran.shared.pipeline.integration.server.ServerState
@@ -42,11 +41,11 @@ data class UserDataSnapshot(
                     .map { c -> collection(c.collection.name, c.bookmarks.map { "${it.sura}:${it.ayah}" }) }.sorted(),
                 highlights = service.highlights.first().map { "${it.sura}:${it.ayah} ${it.color.name.lowercase()}" }.sorted(),
                 sessions = service.readingSessions.first().map { "${it.sura}:${it.ayah}" }.sorted(),
-                readingBookmarks = service.readingBookmarks(Mushaf.MADANI_1440).first().mapNotNull { bookmark ->
-                    val location = when (bookmark) {
-                        is AyahReadingBookmark -> "ayah:${bookmark.sura}:${bookmark.ayah}"
-                        is PageReadingBookmark -> "page:${bookmark.page}"
-                        else -> null
+                readingBookmarks = service.readingBookmarks(Mushaf.MADANI_1440).first().all.mapNotNull { bookmark ->
+                    val location = when (val place = bookmark.place) {
+                        is ReadingBookmarkPlace.Ayah -> "ayah:${place.sura}:${place.ayah}"
+                        is ReadingBookmarkPlace.Page -> "page:${place.page}"
+                        null -> null
                     }
                     readingBookmark(slotNumber(bookmark.slot.name), location, bookmark.name)
                 }.sorted()

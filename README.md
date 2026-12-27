@@ -372,21 +372,24 @@ mapping.
   `Mushaf.SHEMERLY` as it; apps don't change.
 - `Mushaf.WARSH` and `Mushaf.QALOUN`, the Warsh and Qaloun riwayat, have pages 1 to 604. They number
   verses differently, so their pages are never mapped: a page is stored with its own `mushafId` (20
-  or 22), reads unchanged in the same mushaf, and reads as `EmptyReadingBookmark` in any other.
+  or 22), reads unchanged in the same mushaf, and reads with a null `place` in any other.
   Riwayah app builds don't sync. If one did, today's backend rejects these ids, so the change is
   held and never reaches the server; a backend that accepts them but keeps only the page group
   would relabel the page as a 1440 page until it keeps the mushaf id (quran/mobile-sync#354).
+- `readingBookmarks(mushaf)` emits a `ReadingBookmarks`, which has the rules both apps share: the
+  bookmarks to show (`enabled`), the colors a new one can take (`slotsToAdd`), and the one a button on
+  a page or an ayah acts on (`suggested`).
 - `setPageReadingBookmark(slot, page, mushaf)` throws `IllegalArgumentException` for a page the
   mushaf doesn't have.
 - A page is stored and synced with the mushaf it was set in (`mushafId`, such as 2 for
   `MADANI_1405`). Today's backend keeps only a page group and returns its stand-in mushaf (5 for
   the 604-page group, read as the 1440 layout), so after a sync a 1405 page reads as a 1440 one.
 - `readingBookmarks(mushaf)`, `setPageReadingBookmark`, and `renameReadingBookmark` take the app's
-  mushaf and return `PageReadingBookmark`s as pages of it. A page set in a mushaf of the same
+  mushaf and return page bookmarks as pages of it. A page set in a mushaf of the same
   layout keeps its number; another becomes the page holding its middle verse. A page of a mushaf
   with no layout here (one this library doesn't know, or a riwayah such as Warsh, which numbers
-  verses differently) in any other mushaf, or a page outside its mushaf's pages, reads as
-  `EmptyReadingBookmark`; its location is kept, and a rename sends it back unchanged.
+  verses differently) in any other mushaf, or a page outside its mushaf's pages, reads
+  with a null `place`; its location is kept, and a rename sends it back unchanged.
 - Ayah bookmarks need no mapping: every Hafs mushaf numbers verses the same way, so
   `setAyahReadingBookmark` and `clearReadingBookmark` take no mushaf. An ayah bookmark is taken as a
   Hafs (sura, ayah), in riwayah builds too, which don't sync.
@@ -395,9 +398,9 @@ Import local data through `QuranDataService.importData(PersistenceImportData(...
 Each `ImportCollectionAyahBookmark.collectionName` must name an `ImportCollection` in the same
 batch. Names match exactly, except that any case or surrounding-whitespace variant of Favorites
 resolves to the default collection; entries sharing a name describe one destination.
-Use `readingBookmarks` with `ImportReadingBookmark.Ayah` or `.Page`, each specifying a
-`ReadingBookmarkSlot` (`TEAL`, `ORANGE`, or `RED`), `lastUpdated`, and an optional `name`; a page
-also names its `Mushaf`. A page the mushaf doesn't have
+Use `readingBookmarks` with `ImportReadingBookmark`s, each specifying a `ReadingBookmarkSlot`
+(`TEAL`, `ORANGE`, or `RED`), a `ReadingBookmarkPlace` (an ayah, or a page of a `Mushaf`),
+`lastUpdated`, and an optional `name`. A page the mushaf doesn't have
 is skipped with a warning; with `deleteExisting = true` its slot is cleared like an omitted slot.
 Each slot may appear once. An imported slot replaces its
 location, name (including clearing it when null), and modification time. Merge imports leave

@@ -21,16 +21,15 @@ import com.quran.shared.persistence.di.PersistenceModule
 import com.quran.shared.persistence.model.AyahBookmark
 import com.quran.shared.persistence.model.AyahHighlight
 import com.quran.shared.persistence.model.AyahHighlightColor
-import com.quran.shared.persistence.model.AyahReadingBookmark
 import com.quran.shared.persistence.model.Collection
 import com.quran.shared.persistence.model.CollectionAyahBookmark
-import com.quran.shared.persistence.model.EmptyReadingBookmark
 import com.quran.shared.persistence.model.Mushaf
 import com.quran.shared.persistence.model.Note
 import com.quran.shared.persistence.model.NoteRange
-import com.quran.shared.persistence.model.PageReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmark
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
+import com.quran.shared.persistence.model.ReadingBookmarks
 import com.quran.shared.persistence.model.ReadingSession
 import com.quran.shared.persistence.repository.PersistenceResetRepository
 import com.quran.shared.persistence.model.BookmarkCollectionsReplacementResult
@@ -1532,43 +1531,44 @@ private class ServiceBookmarksRepository : BookmarksRepository {
 
 private class ServiceReadingBookmarksRepository :
     ReadingBookmarksRepository {
-    override suspend fun getReadingBookmarks(mushaf: Mushaf): List<ReadingBookmark> = emptyList()
-    override fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<List<ReadingBookmark>> = MutableStateFlow(emptyList())
+    override suspend fun getReadingBookmarks(mushaf: Mushaf): ReadingBookmarks = ReadingBookmarks(emptyList(), mushaf)
+    override fun getReadingBookmarksFlow(mushaf: Mushaf): Flow<ReadingBookmarks> =
+        MutableStateFlow(ReadingBookmarks(emptyList(), mushaf))
     override suspend fun setAyahReadingBookmark(
         slot: ReadingBookmarkSlot,
         sura: Int,
         ayah: Int
     ): ReadingBookmark =
-        AyahReadingBookmark(sura, ayah, testTimestamp(), "reading-ayah-$slot", slot)
+        ReadingBookmark("reading-ayah-$slot", slot, name = null, ReadingBookmarkPlace.Ayah(sura, ayah), testTimestamp())
     override suspend fun setAyahReadingBookmark(
         slot: ReadingBookmarkSlot,
         sura: Int,
         ayah: Int,
         timestamp: PlatformDateTime
-    ): ReadingBookmark = AyahReadingBookmark(sura, ayah, timestamp, "reading-ayah-$slot", slot)
+    ): ReadingBookmark = ReadingBookmark("reading-ayah-$slot", slot, name = null, ReadingBookmarkPlace.Ayah(sura, ayah), timestamp)
     override suspend fun setPageReadingBookmark(slot: ReadingBookmarkSlot, page: Int, mushaf: Mushaf): ReadingBookmark =
-        PageReadingBookmark(page, mushaf, testTimestamp(), "reading-page-$slot", slot)
+        ReadingBookmark("reading-page-$slot", slot, name = null, ReadingBookmarkPlace.Page(page, mushaf), testTimestamp())
     override suspend fun setPageReadingBookmark(
         slot: ReadingBookmarkSlot,
         page: Int,
         mushaf: Mushaf,
         timestamp: PlatformDateTime
-    ): ReadingBookmark = PageReadingBookmark(page, mushaf, timestamp, "reading-page-$slot", slot)
+    ): ReadingBookmark = ReadingBookmark("reading-page-$slot", slot, name = null, ReadingBookmarkPlace.Page(page, mushaf), timestamp)
     override suspend fun renameReadingBookmark(slot: ReadingBookmarkSlot, name: String?, mushaf: Mushaf): ReadingBookmark =
-        EmptyReadingBookmark(slot, name, testTimestamp(), "reading-$slot")
+        ReadingBookmark("reading-$slot", slot, name, place = null, testTimestamp())
     override suspend fun renameReadingBookmark(
         slot: ReadingBookmarkSlot,
         name: String?,
         mushaf: Mushaf,
         timestamp: PlatformDateTime
-    ): ReadingBookmark = EmptyReadingBookmark(slot, name, timestamp, "reading-$slot")
+    ): ReadingBookmark = ReadingBookmark("reading-$slot", slot, name, place = null, timestamp)
     override suspend fun clearReadingBookmark(slot: ReadingBookmarkSlot): ReadingBookmark =
-        EmptyReadingBookmark(slot, null, testTimestamp(), "reading-$slot")
+        ReadingBookmark("reading-$slot", slot, name = null, place = null, testTimestamp())
     override suspend fun clearReadingBookmark(
         slot: ReadingBookmarkSlot,
         timestamp: PlatformDateTime
     ): ReadingBookmark =
-        EmptyReadingBookmark(slot, null, timestamp, "reading-$slot")
+        ReadingBookmark("reading-$slot", slot, name = null, place = null, timestamp)
 }
 
 private data class CollectionUpdateCall(

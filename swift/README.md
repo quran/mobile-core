@@ -86,8 +86,22 @@ Page reading bookmarks take the `MobileSyncMushaf` the app shows: `.madani1405`,
 `.indopak15Lines`, numbered 2…611 as the apps number it (page 1 is the cover), `.shemerly` (521 pages), or the
 riwayat `.warsh` and `.qaloun` (604 pages each), whose pages map to no other mushaf. `readingBookmarksSequence(mushaf:)`
 and `renameReadingBookmark(slot:name:mushaf:)` return page bookmarks as pages of that mushaf, mapped from whichever
-mushaf they were set in, here or on Quran.com; a page it can't show comes back `.unplaced`. Setting a page the
+mushaf they were set in, here or on Quran.com; a page it can't show comes back as a `nil` `place`. Setting a page the
 mushaf doesn't have throws `MobileSyncDataError.invalidArgument`, and importing one skips it.
+
+The sequence yields a `MobileSyncReadingBookmarks`:
+
+```swift
+for try await bookmarks in data.readingBookmarksSequence(mushaf: .madani1440) {
+  bookmarks.enabled // The ones to show.
+  bookmarks.slotsToAdd // The colors a new one can take.
+  bookmarks.suggested(pages: [100], lastUsed: .red) // The one a button on page 100 acts on.
+  bookmarks.suggested(sura: 2, ayah: 255, lastUsed: nil) // The one a button on 2:255 acts on.
+}
+```
+
+The app remembers the last one used and passes it in. `replacing(_:)` gives a copy with one bookmark changed, to draw a
+change before it's saved.
 
 `MobileSyncDataService` also covers updating and deleting notes and collections, removing collection bookmarks
 and highlights, renaming and clearing reading bookmarks, adding and updating reading sessions, and importing local

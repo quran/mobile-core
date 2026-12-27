@@ -1,7 +1,7 @@
 package com.quran.shared.persistence.input
 
 import com.quran.shared.persistence.model.AyahHighlightColor
-import com.quran.shared.persistence.model.Mushaf
+import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.util.PlatformDateTime
 
@@ -35,31 +35,13 @@ data class ImportReadingSession(
     val createdAt: PlatformDateTime? = null
 )
 
-sealed class ImportReadingBookmark {
-    abstract val slot: ReadingBookmarkSlot
-    abstract val name: String?
-    abstract val lastUpdated: PlatformDateTime
-
-    data class Ayah(
-        val sura: Int,
-        val ayah: Int,
-        override val lastUpdated: PlatformDateTime,
-        override val slot: ReadingBookmarkSlot,
-        override val name: String? = null
-    ) : ImportReadingBookmark()
-
-    /**
-     * [page] of [mushaf], numbered the way apps number that mushaf's pages (see [Mushaf]). A page the mushaf doesn't
-     * have is skipped.
-     */
-    data class Page(
-        val page: Int,
-        val mushaf: Mushaf,
-        override val lastUpdated: PlatformDateTime,
-        override val slot: ReadingBookmarkSlot,
-        override val name: String? = null
-    ) : ImportReadingBookmark()
-}
+data class ImportReadingBookmark(
+    val slot: ReadingBookmarkSlot,
+    /** A page its mushaf doesn't have is skipped. */
+    val place: ReadingBookmarkPlace,
+    val lastUpdated: PlatformDateTime,
+    val name: String? = null
+)
 
 data class ImportNote(
     val body: String,
