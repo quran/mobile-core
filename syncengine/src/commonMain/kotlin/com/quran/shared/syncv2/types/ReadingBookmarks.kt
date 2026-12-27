@@ -5,11 +5,14 @@ import com.quran.shared.mutations.ServerTextLimit
 import com.quran.shared.mutations.trimLikeServer
 import com.quran.shared.syncv2.Change
 import com.quran.shared.syncv2.Field
+import com.quran.shared.syncv2.MergeItem
+import com.quran.shared.syncv2.Merger
 import com.quran.shared.syncv2.OutgoingMutation
 import com.quran.shared.syncv2.Refs
 import com.quran.shared.syncv2.RemoteEntry
 import com.quran.shared.syncv2.RemoteItem
 import com.quran.shared.syncv2.State
+import com.quran.shared.syncv2.SyncRow
 import com.quran.shared.syncv2.SyncType
 import com.quran.shared.syncv2.db.SyncV2Database
 import com.quran.shared.syncv2.epochMillis
@@ -19,6 +22,7 @@ import com.quran.shared.syncv2.int
 import com.quran.shared.syncv2.isoTime
 import com.quran.shared.syncv2.stateOf
 import com.quran.shared.syncv2.string
+import com.quran.shared.syncv2.with
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -124,6 +128,160 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
     override fun naturalKey(state: State) = state[SLOT].toString()
     override fun clock(state: State) = state[UPDATED_AT]
 
+    /**
+     * A temporary placement must be reversible until the push lands. Keep the original bookmark separate from
+     * any local spare it borrowed. In particular the spare's label and clock aren't edits to the original place.
+     */
+    private data class Placement(val source: State, val spare: State?) {
+        fun save(working: State) = buildJsonObject {
+            put("source", source)
+            spare?.let { put("spare", it) }
+            put("assignedName", working[NAME.name]!!)
+        }
+    }
+
+    /** A successful push (including one recovered from the outbox) supplies a placed base before the next merge. */
+    override fun resolveInitialLinks(items: MutableList<MergeItem>, pending: State?, previous: Map<Long, SyncRow>): State? {
+        val slots = items.filter { it.working != null }.associateBy { it.working!![SLOT] }
+        val merger = Merger(this)
+        if (pending == null) {
+            // A signed-out clear that contributes nothing mustn't make the account's place the most recently used.
+            slots.values.forEach { if (merger.same(it.working, it.base)) it.working = it.base }
+        }
+        val placements = mutableMapOf<MergeItem, Placement>()
+        for (slot in SLOTS) {
+            val item = slots[slot] ?: continue
+            val local = item.original ?: continue
+            if (location(local) == null || previous[item.localId]?.base?.getOrNull(LOCATION) != null) continue
+            val placement = placement(local, pending) ?: continue
+            // Keep the borrowed slot in step with intervening pulls, independently of the place using it.
+            val account = item.base
+            val spare = placement.spare
+            placements[item] = if (spare == null || account == null) placement else {
+                val merged = merger.fieldMerge(previous[item.localId]?.base, spare, account)
+                placement.copy(spare = merged.takeUnless { merger.same(it, account) })
+            }
+        }
+        resolveClashes(items, slots, placements)
+        return buildJsonObject {
+            for ((item, placement) in placements) {
+                val working = item.working ?: continue
+                if (item.base?.getOrNull(LOCATION) == null) put(working[SLOT].toString(), placement.save(working))
+            }
+        }.takeIf { it.isNotEmpty() }
+    }
+
+    private fun placement(local: State, pending: State?): Placement? {
+        if (pending == null) return Placement(local, null)
+        val saved = pending[local[SLOT].toString()] as? State ?: return null
+        val source = saved["source"] as? State ?: return null
+        if (local[LOCATION.name] != source[LOCATION.name]) return null
+        // A rename while the push was pending travels with the bookmark.
+        val current = if (local[NAME.name] == saved["assignedName"]) source else {
+            source.with(NAME.name to local[NAME.name]!!, UPDATED_AT(clock(local)))
+        }
+        return Placement(current, saved["spare"] as? State)
+    }
+
+    private fun resolveClashes(
+        items: MutableList<MergeItem>,
+        slots: Map<Int, MergeItem>,
+        placements: MutableMap<MergeItem, Placement>
+    ) {
+        val clashes = placements.filter { (item, placement) ->
+            val account = item.base?.let(::location) ?: return@filter false
+            !location(placement.source)!!.isRenderedAs(account)
+        }
+        if (clashes.isEmpty()) return
+        val merger = Merger(this)
+        val spare = SLOTS.filter { slots[it]?.working?.getOrNull(LOCATION) == null }
+            .minByOrNull { slots[it]?.working?.getOrNull(NAME) != null }
+        // Reserve every account place before deciding whether an imported place is already represented.
+        for ((item, placement) in clashes) item.working = placement.spare ?: item.base
+        var moved: MergeItem? = null
+        for ((item, placement) in clashes) {
+            val source = placement.source
+            val place = location(source)!!
+            val existing = (slots.values + listOfNotNull(moved)).firstOrNull { other ->
+                other.working?.let(::location)?.let { place.isRenderedAs(it) } == true
+            }
+            when {
+                spare == null -> item.working = withoutSpare(item, source, merger)
+                existing != null -> copyMissingName(existing, source)
+                moved == null -> {
+                    // With three slots there can be at most one move: two clashes leave one spare.
+                    val destination = slots[spare] ?: MergeItem(null, null, null, null, null, null).also { items += it }
+                    val borrowed = destination.working?.takeUnless { merger.same(it, destination.base) }
+                    placements[destination] = Placement(source, borrowed)
+                    destination.working = placeInSpare(source, spare, destination.working)
+                    moved = destination
+                }
+                else -> item.working = withoutSpare(item, source, merger)
+            }
+        }
+    }
+
+    /** No room: compare the original edit clocks, keeping a spare's own name if neither side named the place. */
+    private fun withoutSpare(item: MergeItem, source: State, merger: Merger): State {
+        val account = item.base!!
+        val merged = merger.fieldMerge(null, source.with(SLOT(account[SLOT])), account)
+        val label = item.working?.getOrNull(NAME)
+        return if (label != null && merged.getOrNull(NAME) == null) merged.with(NAME(label)) else merged
+    }
+
+    private fun copyMissingName(existing: MergeItem, source: State) {
+        val kept = existing.working!!
+        val name = source.getOrNull(NAME) ?: return
+        if (kept.getOrNull(NAME) == null) existing.working = kept.with(NAME(name), UPDATED_AT(maxOf(clock(source), clock(kept))))
+    }
+
+    private fun placeInSpare(source: State, slot: Int, spare: State?) = bookmarkState(
+        slot = slot,
+        name = source.getOrNull(NAME) ?: spare?.getOrNull(NAME),
+        location = location(source),
+        metadata = spare?.let(::metadata) ?: metadata(source),
+        createdAt = createdAt(spare ?: source),
+        updatedAt = maxOf(clock(source), clock(spare ?: source))
+    )
+
+    /** The server can return a pages_604 stand-in for either Madani print, even when both saved the same page. */
+    private fun ReadingLocation.isRenderedAs(remote: ReadingLocation): Boolean = this == remote ||
+        (type == PAGE && remote.type == PAGE && key == remote.key && mushafId in HAFS_604 && remote.mushafId in STAND_INS_604)
+
+    override fun isServerEcho(field: String, base: State, remote: State): Boolean {
+        if (field != LOCATION.name) return false
+        val written = location(base) ?: return false
+        val echoed = location(remote) ?: return false
+        return written.isRenderedAs(echoed)
+    }
+
+    /**
+     * Slots are permanent. Without a POST acknowledgement, require this slot's own creation time and place.
+     * A rename preserves both, even when the server renders the page with its group's stand-in.
+     */
+    override fun matchesCreate(sent: State, received: State, landed: Boolean): Boolean {
+        if (sent[SLOT] != received[SLOT]) return false
+        if (landed) return true
+        if (sent[CREATED_AT] != received.getOrNull(CREATED_AT) || !samePlace(sent, received)) return false
+        // An older independent import can't confirm a later rename. Web renames keep the last client clock.
+        return sent.getOrNull(NAME) == null || sent[NAME.name] == received[NAME.name] || clock(received) >= clock(sent)
+    }
+
+    /**
+     * A lost move may come back renamed or with a stand-in mushaf. Seeing the move doesn't prove a simultaneous
+     * rename landed: another device could have moved to the same place while retaining the previous name.
+     */
+    override fun recoverChangedUpdate(base: State, sent: State, received: State): State? {
+        if (base[LOCATION.name] == sent[LOCATION.name] || !samePlace(sent, received)) return null
+        // A web rename (including removing a name) preserves the sent clock. Give the account that tie.
+        if (clock(received) == clock(sent)) return sent
+        val unchangedName = received[NAME.name] == base[NAME.name]
+        return if (unchangedName || clock(received) < clock(sent)) sent.with(NAME.name to base[NAME.name]!!) else sent
+    }
+
+    private fun samePlace(sent: State, received: State): Boolean =
+        sent[LOCATION.name] == received[LOCATION.name] || isServerEcho(LOCATION.name, sent, received)
+
     override fun readAll(): Map<Long, State> = queries.all().executeAsList().associate {
         val location = it.location_type?.let { type ->
             ReadingLocation.fromStored(type, it.location_key!!.toInt(), it.location_verse?.toInt(), it.mushaf_id?.toInt())
@@ -138,10 +296,10 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
         val name = state.getOrNull(NAME)
         val metadata = state.getOrNull(METADATA)
         if (localId != null) {
-            queries.insertWithId(localId, slot, name, l?.type, l?.key?.toLong(), l?.verse?.toLong(), l?.mushafId?.toLong(), metadata, state[CREATED_AT], state[UPDATED_AT])
+            queries.insertWithId(localId, slot, name, l?.type, l?.key?.toLong(), l?.verse?.toLong(), l?.mushafId?.toLong(), metadata, createdAt(state), state[UPDATED_AT])
             return localId
         }
-        queries.insert(slot, name, l?.type, l?.key?.toLong(), l?.verse?.toLong(), l?.mushafId?.toLong(), metadata, state[CREATED_AT], state[UPDATED_AT])
+        queries.insert(slot, name, l?.type, l?.key?.toLong(), l?.verse?.toLong(), l?.mushafId?.toLong(), metadata, createdAt(state), state[UPDATED_AT])
         return queries.lastInsertId().executeAsOne()
     }
 
@@ -149,7 +307,7 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
         val l = location(state)
         queries.update(
             state[SLOT].toLong(), state.getOrNull(NAME), l?.type, l?.key?.toLong(), l?.verse?.toLong(), l?.mushafId?.toLong(),
-            state.getOrNull(METADATA), state[CREATED_AT], state[UPDATED_AT], localId
+            state.getOrNull(METADATA), createdAt(state), state[UPDATED_AT], localId
         )
     }
 
@@ -182,7 +340,7 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
             ReadingLocation.fromServer(type, key, verse, data.int("mushafId"), data.string("group"))
         }
         val updatedAt = data.epochMillis("clientUpdatedAt") ?: entry.timestamp
-        val createdAt = data.epochMillis("clientCreatedAt") ?: updatedAt
+        val createdAt = data.epochMillis("clientCreatedAt")
         val metadata = data["metadata"] as? JsonObject
         return RemoteItem.Upsert(id, bookmarkState(slot, data.string("name"), location, metadata, createdAt, updatedAt), entry.timestamp)
     }
@@ -226,7 +384,7 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
             put("mushafId", location.mushafId)
         }
         put("metadata", metadata(state) ?: JsonNull)
-        if (create) put("clientCreatedAt", isoTime(state[CREATED_AT]))
+        if (create) put("clientCreatedAt", isoTime(createdAt(state)))
         put("clientUpdatedAt", isoTime(state[UPDATED_AT]))
     }
 
@@ -240,6 +398,11 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
         private val CREATED_AT = Field.long("createdAt")
         private val UPDATED_AT = Field.long("updatedAt")
         private val SLOTS = 1..3
+        private val STAND_INS_604 = setOf(ServerMushaf.KFGQPC_HAFS.id, ServerMushaf.QCF_V2.id)
+        private val HAFS_604 = STAND_INS_604 + setOf(
+            ServerMushaf.QCF_V1.id, ServerMushaf.INDOPAK.id, ServerMushaf.UTHMANI_HAFS.id,
+            ServerMushaf.TAJWEED.id, ServerMushaf.QCF_TAJWEED_V4.id
+        )
         private const val AYAH = "ayah"
         private const val PAGE = "page"
         private val TYPES = setOf(AYAH, PAGE, "surah", "juz")
@@ -253,7 +416,7 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
             name: String?,
             location: ReadingLocation?,
             metadata: JsonObject?,
-            createdAt: Long,
+            createdAt: Long?,
             updatedAt: Long
         ): State {
             val canonical = metadata?.filterKeys { it != SOURCE }?.takeIf { it.isNotEmpty() }
@@ -263,10 +426,13 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
                 name?.let { NAME(it) } ?: (NAME.name to JsonNull),
                 location?.let { LOCATION("${it.type}:${it.key}:${it.verse ?: ""}:${it.mushafId}") } ?: (LOCATION.name to JsonNull),
                 canonical?.let { METADATA(it) } ?: (METADATA.name to JsonNull),
-                CREATED_AT(createdAt),
+                createdAt?.let { CREATED_AT(it) } ?: (CREATED_AT.name to JsonNull),
                 UPDATED_AT(updatedAt)
             )
         }
+
+        // A legacy row may lack clientCreatedAt. Use the fallback for storage only, never as proof of a CREATE.
+        private fun createdAt(state: State): Long = state.getOrNull(CREATED_AT) ?: state[UPDATED_AT]
 
         private fun location(state: State): ReadingLocation? = state.getOrNull(LOCATION)?.split(":")?.let { (type, key, verse, mushaf) ->
             ReadingLocation.fromStored(type, key.toInt(), verse.toIntOrNull(), mushaf.toInt())
@@ -275,7 +441,7 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
         private fun metadata(state: State): JsonObject? = state.getOrNull(METADATA)?.let { Json.parseToJsonElement(it) as JsonObject }
 
         internal fun toBookmark(localId: Long, state: State) = ReadingBookmark(
-            localId, state[SLOT], state.getOrNull(NAME), location(state), metadata(state), state[CREATED_AT], state[UPDATED_AT]
+            localId, state[SLOT], state.getOrNull(NAME), location(state), metadata(state), createdAt(state), state[UPDATED_AT]
         )
     }
 }

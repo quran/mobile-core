@@ -137,8 +137,10 @@ class LifecycleScenariosTest {
         val session = state.sessions.single()
         assertEquals("18:1", session.verseKey)
         assertEquals(T0 + 5_000, session.clientUpdatedAt, "the newest visit wins")
-        val slotOne = state.readingBookmarks.single { it.slot == 1 }
-        assertEquals(18 to 10, slotOne.key to slotOne.verse, "the newest slot 1 wins")
+        assertEquals(
+            mapOf(1 to (36 to 1), 2 to (18 to 10)), state.readingBookmarks.associate { it.slot to (it.key to it.verse) },
+            "the account keeps slot 1 and the signed-out bookmark moves to slot 2"
+        )
         assertTrue(server.requests("phone").count { it.status == 409 } <= 1, "a 409 was retried more than once")
         assertConverged(ALICE, phone)
     }

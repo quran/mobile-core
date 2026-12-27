@@ -15,6 +15,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -131,8 +132,10 @@ class ReadingBookmarksTypeTest {
 
         assertEquals(listOf("rb2", "rb3"), items.map { it.remoteId }, "{} is skipped, never read as a clear")
         val metadata = buildJsonObject { put("a", 1); put("b", 2) }
-        assertEquals(ReadingBookmarksType.bookmarkState(2, null, ReadingLocation.page(300, ServerMushaf.INDOPAK_16_LINES), metadata, 1, 1), items[0].state)
-        assertEquals(ReadingBookmarksType.bookmarkState(3, "Kursi", null, null, 1, 1), items[1].state)
+        assertEquals(ReadingBookmarksType.bookmarkState(2, null, ReadingLocation.page(300, ServerMushaf.INDOPAK_16_LINES), metadata, null, 1), items[0].state)
+        assertEquals(ReadingBookmarksType.bookmarkState(3, "Kursi", null, null, null, 1), items[1].state)
+        type.insert(items[0].state)
+        assertEquals(1L, repository.readingBookmarks().single().createdAt, "storage falls back to the update time")
     }
 
     @Test
@@ -171,6 +174,21 @@ class ReadingBookmarksTypeTest {
         val item = MergeItem(1, "rb1", base, local, RemoteItem.Upsert("rb1", renamed, 1), local)
         merger.merge(item)
         assertEquals("Khatm", ReadingBookmarksType.toBookmark(1, item.working!!).name)
+    }
+
+    @Test
+    fun a_stand_in_confirms_a_create_only_for_the_same_page_group_and_creation_time() {
+        fun page(mushaf: ServerMushaf, name: String? = null, createdAt: Long = 1) =
+            ReadingBookmarksType.bookmarkState(1, name, ReadingLocation.page(300, mushaf), null, createdAt, 2)
+
+        val sent = page(ServerMushaf.QCF_V1)
+        val echo = page(ServerMushaf.KFGQPC_HAFS)
+        assertTrue(type.matchesCreate(sent, echo))
+        assertTrue(type.matchesCreate(sent, page(ServerMushaf.KFGQPC_HAFS, name = "Daily")))
+        assertFalse(type.matchesCreate(sent, page(ServerMushaf.KFGQPC_HAFS, createdAt = 2)))
+        assertFalse(type.matchesCreate(sent, page(ServerMushaf.QCF_V1, createdAt = 2)))
+        assertFalse(type.matchesCreate(page(ServerMushaf.INDOPAK_15_LINES), echo))
+        assertFalse(type.matchesCreate(page(ServerMushaf.WARSH), echo))
     }
 
     private fun entry(id: String, data: JsonObject) = RemoteEntry("READING_BOOKMARK", id, "UPDATE", data, 1L)

@@ -46,7 +46,7 @@ data class OutboxItem(
 @Serializable
 data class ItemFailure(val status: Int, val count: Int)
 
-/** The only sync state besides the domain rows: per-item bases, the token, the account and the outbox. */
+/** Per-item bases and the sync metadata that must survive a restart. */
 class SyncStore(val database: SyncV2Database) {
     private val queries get() = database.sync_itemQueries
 
@@ -84,6 +84,17 @@ class SyncStore(val database: SyncV2Database) {
     fun remove(type: String, localId: Long) {
         queries.delete(type, localId)
     }
+
+    /** Even a zero head counts. The token is first written in the transaction that commits the first pull. */
+    internal val hasPulled: Boolean get() = meta(TOKEN) != null
+
+    /** Work from the first pull that still depends on a successful push, by type. */
+    internal var pendingLinks: Map<String, State>
+        get() = meta(PENDING_LINKS)?.let { decode(linksSerializer, it, "pending links") }.orEmpty()
+        set(value) {
+            if (value.isEmpty()) queries.metaDelete(PENDING_LINKS)
+            else queries.metaSet(PENDING_LINKS, json.encodeToString(linksSerializer, value))
+        }
 
     var token: Long
         get() = meta(TOKEN)?.toLong() ?: 0L
@@ -152,6 +163,8 @@ class SyncStore(val database: SyncV2Database) {
 
     companion object {
         private const val TOKEN = "token"
+        private const val PENDING_LINKS = "pending_links"
+        private val linksSerializer = MapSerializer(String.serializer(), JsonObject.serializer())
         private const val ACCOUNT = "account"
         private const val OUTBOX = "outbox"
         private const val VERSION = "version"

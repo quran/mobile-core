@@ -1,6 +1,7 @@
 package com.quran.shared.syncv2
 
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 
 /**
@@ -96,7 +97,8 @@ class Merger(private val type: SyncType) {
 
     /**
      * Field by field: a side that changed a field alone wins it; if both changed it, the newer clock wins.
-     * With no [base], every differing field is "changed on both sides". [SyncType.mergeWholeObject]: newer wins.
+     * Without a [base], JSON null means the field was never set. Only a change from a known value can clear it.
+     * [SyncType.mergeWholeObject] still takes the newer item whole.
      */
     fun fieldMerge(base: State?, local: State, remote: State): State {
         val localNewer = type.clock(local) > type.clock(remote)
@@ -105,12 +107,13 @@ class Merger(private val type: SyncType) {
         return JsonObject(keys.associateWith { key ->
             val l: JsonElement? = local[key]
             val r: JsonElement? = remote[key]
-            val b: JsonElement? = base?.get(key)
+            val b: JsonElement? = if (base == null) JsonNull else base[key]
             when {
                 key in type.ignoredFields -> if (localNewer) l ?: r else r ?: l
                 l == r -> l
-                base != null && l == b -> r
-                base != null && r == b -> l
+                l == b -> r
+                r == b -> l
+                base != null && type.isServerEcho(key, base, remote) -> l
                 localNewer -> l
                 else -> r
             } ?: r ?: l!!
