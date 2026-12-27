@@ -25,16 +25,24 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
     fun reconcile(entries: List<RemoteEntry>) {
         restoredParents.clear()
         recreatedParents.clear()
-        types.forEach { reconcileType(it, entries) }
+        val firstPull = !store.hasPulled
+        val pending = store.pendingLinks
+        val remaining = mutableMapOf<String, State>()
+        types.forEach { type ->
+            reconcileType(type, entries, firstPull, pending[type.name])?.let { remaining[type.name] = it }
+        }
+        if (remaining != pending) store.pendingLinks = remaining
         types.forEach { type -> type.prune(store.rows(type.name).values.mapNotNull { row -> row.base?.let { row.localId to it } }.toMap()) }
     }
 
-    private fun reconcileType(type: SyncType, entries: List<RemoteEntry>) {
+    private fun reconcileType(type: SyncType, entries: List<RemoteEntry>, firstPull: Boolean, pending: State?): State? {
         val revived = revive(type)
-        val remote = remoteItems(type, entries)
+        // Parents have been written by now. Only this pass can tell which items still can't be resolved.
+        val (unresolved, remote) = type.fromRemote(entries, refs).partition { it is RemoteItem.Unresolved }
+        unresolved.forEach { logger.w { "${type.name}: skipping item with ${(it as RemoteItem.Unresolved).reason}" } }
         val working = type.readAll()
         val rows = store.rows(type.name)
-        val items = buildItems(type, working, rows, remote)
+        val items = buildItems(type, working, rows, remote.associateBy { it.remoteId })
         restoreCascadedChildren(type, items)
         releaseDuplicateHolds(type, items)
         val localDirty = dirtyParents(type)
@@ -54,18 +62,13 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
             .mapNotNull { it.localId }.toSet()
         linkEqualNewItems(type, items)
         UniquenessRepair(type, merger, this::repointChildren).repair(items)
+        // An unreadable item may occupy a key that otherwise looks free.
+        val remaining = if ((firstPull || pending != null) && unresolved.isEmpty()) {
+            type.resolveInitialLinks(items, pending, rows)
+        } else null
         dropOrphans(type, items)
         write(type, items)
-    }
-
-    /**
-     * [type]'s items in the GET. Its parents are written by now, so an item still [RemoteItem.Unresolved] is skipped
-     * and reported here (earlier mappings of the same GET may not resolve it yet, and stay quiet).
-     */
-    private fun remoteItems(type: SyncType, entries: List<RemoteEntry>): Map<String, RemoteItem> {
-        val (unresolved, items) = type.fromRemote(entries, refs).partition { it is RemoteItem.Unresolved }
-        unresolved.forEach { logger.w { "${type.name}: skipping item with ${(it as RemoteItem.Unresolved).reason}" } }
-        return items.associateBy { it.remoteId }
+        return remaining
     }
 
     private fun buildItems(

@@ -3,6 +3,7 @@ package com.quran.shared.pipeline.integration.scenarios
 import com.quran.shared.persistence.model.Mushaf
 import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
+import com.quran.shared.pipeline.integration.DeviceTimings
 import com.quran.shared.pipeline.integration.assertSucceeded
 import com.quran.shared.pipeline.integration.server.ClientTimes
 import com.quran.shared.pipeline.integration.syncScenario
@@ -377,6 +378,231 @@ class ReadingBookmarkScenariosTest {
         assertEquals(Triple("Khatmah", 18, 10), Triple(slot.name, slot.key, slot.verse))
         val onPhone = phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
         assertEquals("Khatmah" to ReadingBookmarkPlace.Ayah(18, 10), onPhone.name to onPhone.place)
+        assertConverged(ALICE, phone)
+    }
+
+    @Test
+    fun `RB-19 first login combines a signed-out rename with the account's page in either time order`() = syncScenario {
+        val phone = device("phone")
+        val times = ClientTimes(T0 + 1_000, T0 + 1_000)
+        web(ALICE).setPageReadingBookmark(1, 300, times = times)
+        web(ALICE).setPageReadingBookmark(2, 400, times = times)
+        phone.data.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Daily", Mushaf.MADANI_1440, at(2_000))
+        phone.data.renameReadingBookmark(ReadingBookmarkSlot.ORANGE, "Review", Mushaf.MADANI_1440, at(0))
+
+        assertSucceeded(phone.login(ALICE))
+
+        val slots = server.state(ALICE).readingBookmarks
+        assertEquals(mapOf(1 to ("Daily" to 300), 2 to ("Review" to 400)), slots.associate { it.slot to (it.name to it.key) })
+        assertConverged(ALICE, phone)
+    }
+
+    @Test
+    fun `RB-20 a signed-out set and clear leaves the account's named page untouched`() = syncScenario {
+        val phone = device("phone")
+        web(ALICE).setPageReadingBookmark(1, 300, times = ClientTimes(T0, T0))
+        web(ALICE).renameReadingBookmark(1, "Daily")
+        phone.data.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 5, Mushaf.MADANI_1440, at(1_000))
+        phone.data.clearReadingBookmark(ReadingBookmarkSlot.TEAL, at(2_000))
+
+        val login = phone.login(ALICE)
+        assertSucceeded(login)
+
+        assertEquals(emptyList(), login.accepted.of("READING_BOOKMARK"))
+        val slot = server.state(ALICE).readingBookmarks.single()
+        assertEquals("Daily" to 300, slot.name to slot.key)
+        val bookmark = phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
+        assertEquals(at(0), bookmark.lastUpdated, "the signed-out clear didn't edit the account's page")
+        assertConverged(ALICE, phone)
+    }
+
+    @Test
+    fun `RB-21 first login moves the device's named place to a slot unplaced on both sides`() = syncScenario {
+        val phone = device("phone")
+        val web = web(ALICE)
+        web.setPageReadingBookmark(1, 300, times = ClientTimes(T0, T0))
+        web.renameReadingBookmark(1, "Daily")
+        val cleared = web.clearReadingBookmark(3)
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Review", ReadingBookmarkPlace.Ayah(18, 10), at(1_000))
+        phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.ORANGE, 36, 1, at(2_000))
+
+        val login = phone.login(ALICE)
+        assertSucceeded(login)
+        syncUntilQuiescent(phone)
+
+        assertEquals(listOf("3"), login.accepted.of("READING_BOOKMARK", "UPDATE").map { it.data("slot") })
+        val slots = server.state(ALICE).readingBookmarks.associateBy { it.slot }
+        assertEquals(cleared, slots.getValue(3).id)
+        assertEquals("Daily" to 300, slots.getValue(1).let { it.name to it.key })
+        assertEquals(36 to 1, slots.getValue(2).let { it.key to it.verse })
+        assertEquals(Triple("Review", 18, 10), slots.getValue(3).let { Triple(it.name, it.key, it.verse) })
+        assertConverged(ALICE, phone)
+    }
+
+    @Test
+    fun `RB-22 when all three slots are placed first login keeps the newer place in each`() = syncScenario {
+        val phone = device("phone")
+        val web = web(ALICE)
+        val times = ClientTimes(T0 + 1_000, T0 + 1_000)
+        web.setPageReadingBookmark(1, 300, times = times)
+        web.renameReadingBookmark(1, "Daily")
+        web.setPageReadingBookmark(2, 400, times = times)
+        web.setPageReadingBookmark(3, 500, times = times)
+        phone.data.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 5, Mushaf.MADANI_1440, at(2_000))
+        phone.data.setPageReadingBookmark(ReadingBookmarkSlot.ORANGE, 6, Mushaf.MADANI_1440, at(0))
+
+        assertSucceeded(phone.login(ALICE))
+        syncUntilQuiescent(phone)
+
+        val slots = server.state(ALICE).readingBookmarks
+        assertEquals(mapOf(1 to 5, 2 to 400, 3 to 500), slots.associate { it.slot to it.key })
+        assertEquals("Daily", slots.single { it.slot == 1 }.name)
+        assertConverged(ALICE, phone)
+    }
+
+    @Test
+    fun `RB-23 first login recognizes a page in the server's stand-in mushaf as the same place`() = syncScenario {
+        val phone = device("phone")
+        val times = ClientTimes(T0 + 2_000, T0 + 2_000)
+        web(ALICE).setPageReadingBookmark(1, 300, mushafId = 2, times = times)
+        web(ALICE).setPageReadingBookmark(2, 100, times = times)
+        phone.data.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 300, Mushaf.MADANI_1405, at(1_000))
+        phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.ORANGE, 18, 10, at(1_000))
+
+        assertSucceeded(phone.login(ALICE))
+        syncUntilQuiescent(phone)
+
+        val slots = server.state(ALICE).readingBookmarks
+        assertEquals(mapOf(1 to 300, 2 to 100, 3 to 18), slots.associate { it.slot to it.key })
+        assertEquals(10, slots.single { it.slot == 3 }.verse, "the other bookmark gets the spare slot")
+        assertConverged(ALICE, phone)
+    }
+
+    @Test
+    fun `RB-24 first login can use a named but unplaced slot without losing its name`() = syncScenario {
+        val phone = device("phone")
+        val web = web(ALICE)
+        web.setPageReadingBookmark(1, 300, times = ClientTimes(T0 + 1_000, T0 + 1_000))
+        web.renameReadingBookmark(2, "Review")
+        web.setPageReadingBookmark(3, 500)
+        phone.data.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 5, Mushaf.MADANI_1440, at(0))
+
+        assertSucceeded(phone.login(ALICE))
+        syncUntilQuiescent(phone)
+
+        val slots = server.state(ALICE).readingBookmarks
+        assertEquals(mapOf(1 to 300, 2 to 5, 3 to 500), slots.associate { it.slot to it.key })
+        assertEquals("Review", slots.single { it.slot == 2 }.name)
+        assertConverged(ALICE, phone)
+    }
+
+    @Test
+    fun `RB-25 first login picks another spare when the web takes the first one before the POST`() = syncScenario {
+        val phone = device("phone")
+        val web = web(ALICE)
+        web.setAyahReadingBookmark(1, 67, 1, times = ClientTimes(T0, T0))
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Daily", ReadingBookmarkPlace.Ayah(18, 10), at(3_000))
+        server.faults.beforePost { web.setAyahReadingBookmark(2, 36, 1, times = ClientTimes(T0 + 1_000, T0 + 1_000)) }
+
+        val login = phone.login(ALICE)
+        assertSucceeded(login)
+        syncUntilQuiescent(phone)
+
+        assertEquals(listOf(409, 200), login.postStatuses)
+        val slots = server.state(ALICE).readingBookmarks
+        assertEquals(mapOf(1 to 67, 2 to 36, 3 to 18), slots.associate { it.slot to it.key })
+        assertEquals("Daily", slots.single { it.slot == 3 }.name)
+        assertNull(slots.single { it.slot == 2 }.name)
+        assertConverged(ALICE, phone)
+    }
+
+    @Test
+    fun `RB-26 first login reserves the spare for a place missing from the account`() = syncScenario {
+        val phone = device("phone")
+        val web = web(ALICE)
+        web.setAyahReadingBookmark(1, 67, 1, times = ClientTimes(T0, T0))
+        web.setAyahReadingBookmark(2, 18, 10, times = ClientTimes(T0 + 3_000, T0 + 3_000))
+        phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.TEAL, 18, 10, at(3_000))
+        phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.ORANGE, 36, 1, at(1_000))
+
+        assertSucceeded(phone.login(ALICE))
+        syncUntilQuiescent(phone)
+
+        val slots = server.state(ALICE).readingBookmarks
+        assertEquals(mapOf(1 to (67 to 1), 2 to (18 to 10), 3 to (36 to 1)), slots.associate { it.slot to (it.key to it.verse) })
+        assertConverged(ALICE, phone)
+    }
+
+    @Test
+    fun `RB-27 a second import of the same named page does not take the last spare`() = syncScenario {
+        val phone = device("phone")
+        val tablet = device("tablet")
+        web(ALICE).setAyahReadingBookmark(1, 67, 1)
+        for (device in listOf(phone, tablet)) {
+            device.data.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 300, Mushaf.MADANI_1405, at(1_000))
+            device.data.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Daily", Mushaf.MADANI_1405, at(2_000))
+            assertSucceeded(device.login(ALICE))
+        }
+        syncUntilQuiescent(phone, tablet)
+
+        val slots = server.state(ALICE).readingBookmarks
+        assertEquals(mapOf(1 to (null to 67), 2 to ("Daily" to 300)), slots.associate { it.slot to (it.name to it.key) })
+        assertConverged(ALICE, phone, tablet)
+    }
+
+    @Test
+    fun `RB-28 a web rename that keeps the client clock survives a lost create or update and a local clear`() =
+        lostResponseAndWebRename("Daily", "Review")
+
+    @Test
+    fun `RB-30 removing names on the web and clearing locally both survive a lost response`() =
+        lostResponseAndWebRename(null, null)
+
+    private fun lostResponseAndWebRename(firstName: String?, secondName: String?) = syncScenario {
+        val phone = device("phone", DeviceTimings(maximumRetries = 0))
+        val web = web(ALICE)
+        web.clearReadingBookmark(2)
+        assertSucceeded(phone.login(ALICE))
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "First", ReadingBookmarkPlace.Ayah(18, 10), at(1_000))
+        phone.data.addReadingBookmark(ReadingBookmarkSlot.ORANGE, "Second", ReadingBookmarkPlace.Ayah(36, 1), at(1_000))
+        server.faults.loseResponse { it.carries("READING_BOOKMARK", "CREATE") && it.carries("READING_BOOKMARK", "UPDATE") }
+        assertEquals(listOf(504), phone.syncNow().postStatuses)
+
+        phone.data.clearReadingBookmark(ReadingBookmarkSlot.TEAL, at(2_000))
+        phone.data.clearReadingBookmark(ReadingBookmarkSlot.ORANGE, at(2_000))
+        web.renameReadingBookmark(1, firstName)
+        web.renameReadingBookmark(2, secondName)
+        syncUntilQuiescent(phone)
+
+        val slots = server.state(ALICE).readingBookmarks
+        assertEquals(mapOf(1 to firstName, 2 to secondName), slots.associate { it.slot to it.name })
+        assertFalse(slots.any { it.isPlaced })
+        assertConverged(ALICE, phone)
+    }
+
+    @Test
+    fun `RB-29 a retry keeps the account name of a spare cleared while signed out`() = syncScenario {
+        val phone = device("phone")
+        val web = web(ALICE)
+        web.setAyahReadingBookmark(1, 67, 1)
+        web.renameReadingBookmark(2, "Daily")
+        web.renameReadingBookmark(3, "Review")
+        phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.TEAL, 18, 10, at(1_000))
+        phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.ORANGE, 2, 255, at(2_000))
+        phone.data.clearReadingBookmark(ReadingBookmarkSlot.ORANGE, at(3_000))
+        server.faults.beforePost {
+            web.renameReadingBookmark(2, "Weekend")
+            server.faults.beforePost { web.setAyahReadingBookmark(2, 36, 1) }
+        }
+
+        val login = phone.login(ALICE)
+        assertSucceeded(login)
+        assertEquals(listOf(409, 409, 200), login.postStatuses)
+        syncUntilQuiescent(phone)
+
+        val slots = server.state(ALICE).readingBookmarks
+        val expected = mapOf(1 to (null to 67), 2 to ("Weekend" to 36), 3 to ("Review" to 18))
+        assertEquals(expected, slots.associate { it.slot to (it.name to it.key) })
         assertConverged(ALICE, phone)
     }
 }

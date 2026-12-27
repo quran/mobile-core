@@ -382,6 +382,13 @@ mapping.
   the Quran opened, and passes it to `suggested`.
 - `addReadingBookmark(slot, name, place)` saves a name and a place in one write, and
   `deleteReadingBookmark(slot)` empties both; `clearReadingBookmark(slot)` keeps the name.
+- When a device and an account first link a slot, an empty field on either side keeps the other
+  side's value. On the first sync after sign-in, if both put that slot in different places, the
+  account keeps its slot. A place already saved in another slot doesn't consume a spare. Otherwise
+  the device's bookmark moves to a slot neither side placed, preferring unnamed slots. It keeps its
+  name if it has one, otherwise it takes the spare slot's name. If another device takes the spare
+  before the write succeeds, sync looks for another. When there is no room, or the devices are
+  already syncing, the newer edit wins a conflict, with ties going to the account.
 - `setPageReadingBookmark(slot, page, mushaf)` throws `IllegalArgumentException` for a page the
   mushaf doesn't have.
 - A page is stored and synced with the mushaf it was set in (`mushafId`, such as 2 for

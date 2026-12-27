@@ -80,7 +80,7 @@ class UniquenessRepair(
         }
     }
 
-    /** Merges a local-only row into the remote-backed row with the same key, as "both changed". */
+    /** Links two independently created rows with the same key, so they have no common base. */
     private fun link(local: MergeItem, target: MergeItem) {
         target.working = merger.fieldMerge(null, local.working!!, target.working!!)
         val localId = local.localId

@@ -153,6 +153,27 @@ class NotesSyncTest {
         }
     }
 
+    @Test
+    fun `a note create confirms a lost batch even when the web has since deleted its updated sibling`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            val note = device.addNote("Original note", "2:153", t(0))
+            device.settle()
+            val remote = Remote(server)
+            val id = remote.noteIds().single()
+            device.notes.updateNote(note, "Revised note", t(1))
+            device.addNote("Another note", "18:10", t(2))
+            server.loseNextPostResponse = true
+            assertIs<SyncResult.Failed>(device.sync())
+            assertEquals(listOf("UPDATE NOTE", "CREATE NOTE"), server.mutationTypesOfLastPost())
+            remote.deleteNote(id)
+
+            device.settle()
+
+            assertEquals(listOf("Another note"), remote.noteBodies())
+            assertEquals(remote.noteBodies(), device.noteBodies())
+        }
+    }
+
     /** Notes: the CREATE landed, its response was lost, and the user edited before the retry. */
     @Test
     fun `a lost note create is bound by clientCreatedAt and ranges instead of duplicated`() = FakeSyncServer().use { server ->

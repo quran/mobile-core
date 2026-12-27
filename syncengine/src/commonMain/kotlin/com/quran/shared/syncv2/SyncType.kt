@@ -118,6 +118,18 @@ interface SyncType {
      */
     fun outboxKey(state: State): String? = null
     /**
+     * Whether a GET of the same natural key matches a CREATE whose response was lost. The content must prove
+     * the write unless the server acknowledged the batch ([landed]) and the key permanently identifies the same row.
+     */
+    fun matchesCreate(sent: State, received: State, landed: Boolean = false): Boolean = Merger(this).same(sent, received)
+    /** The base proved by a GET of the same remote id when its contents differ from an unacknowledged UPDATE. */
+    fun recoverChangedUpdate(base: State, sent: State, received: State): State? = null
+    /**
+     * A field the server merely rendered differently from [base]. A local edit wins over this echo. Without a
+     * local edit the device still takes the server's representation, so the next push won't send it back.
+     */
+    fun isServerEcho(field: String, base: State, remote: State): Boolean = false
+    /**
      * For types without a natural key: an item with no remote counterpart (never synced, or recreated after a remote
      * delete) is linked to a remote item not yet bound on this device with an equal [LinkKey.identity] instead of being
      * pushed as a duplicate (both devices imported the same legacy notes). Equal items written separately on two
@@ -161,6 +173,13 @@ interface SyncType {
     fun validate(change: Change): String? = null
     /** A unique variant of [state] for the n-th clash ("Study (2)"); null drops the local row. */
     fun disambiguate(state: State, n: Int): State? = null
+    /**
+     * After linking on the first pull ([pending] is null), or while an initial placement still needs a push.
+     * Return the state to reconsider on the next pull, or null when done. [previous] contains the bases before
+     * this merge, including any acknowledged pushes. Only change working states or append local creates, keeping
+     * keys unique and remote ids and bases intact. Skipped if any remote item of this type is unresolved.
+     */
+    fun resolveInitialLinks(items: MutableList<MergeItem>, pending: State?, previous: Map<Long, SyncRow>): State? = null
     /**
      * Runs after the merge and before the push. [synced] is the state the server has for each synced item (its base),
      * by local id: a policy that ranks items must rank synced ones by it, so every device ranks the same.

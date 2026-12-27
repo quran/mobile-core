@@ -18,7 +18,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** Reading bookmarks: three slots, keyed by slot, merged whole (the newer slot state wins). */
+/** Reading bookmarks have three slots. Each location merges as a whole, separately from the name and metadata. */
 class ReadingBookmarksSyncTest {
     private fun t(n: Int) = 1_760_000_000_000L + n * 1_000L
 
@@ -166,7 +166,7 @@ class ReadingBookmarksSyncTest {
 
     /**
      * A page CREATE landed but its response was lost. The next GET binds it and its 2 -> 5 echo settles it: one push,
-     * the slot ends on 5, and nothing is pushed again. This relies on the server keeping `clientUpdatedAt` to the ms.
+     * the slot ends on 5, and nothing is pushed again. This relies on the server keeping `clientCreatedAt` to the ms.
      */
     @Test
     fun `a lost page create converges on the server's stand-in`() = FakeSyncServer().use { server ->
@@ -181,6 +181,327 @@ class ReadingBookmarksSyncTest {
             assertEquals(1, server.postBodies.size, "pushed once")
             assertEquals(mapOf(1 to "page 300"), Remote(server).readingSlots())
             assertEquals(ReadingLocation.page(300, ServerMushaf.KFGQPC_HAFS), device.readingBookmarks.readingBookmarks().single().location)
+        }
+    }
+
+    @Test
+    fun `a clear after a lost page create applies to the server's stand-in`() {
+        for (standIn in listOf(5, 1)) FakeSyncServer().use { server ->
+            Device(server).use { device ->
+                server.account(Device.ACCOUNT).pages604StandIn = standIn
+                device.readingBookmarks.set(1, ReadingLocation.page(300, ServerMushaf.QCF_V1), t(0))
+                device.readingBookmarks.set(2, ReadingLocation.page(301, ServerMushaf.QCF_V2), t(0))
+                server.loseNextPostResponse = true
+                assertIs<SyncResult.Failed>(device.sync())
+
+                device.readingBookmarks.clear(1, t(1))
+                device.readingBookmarks.clear(2, t(1))
+                device.settle()
+
+                val cleared = mapOf(1 to "-", 2 to "-")
+                assertEquals(cleared, device.readingSlots())
+                assertEquals(cleared, Remote(server).readingSlots())
+                assertEquals(2, server.postBodies.size)
+            }
+        }
+    }
+
+    @Test
+    fun `a web rename and a local clear both survive a lost batch`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            device.readingBookmarks.set(1, ReadingLocation.page(300, ServerMushaf.QCF_V1), t(0))
+            device.readingBookmarks.set(2, ReadingLocation.ayah(18, 10), t(0))
+            server.loseNextPostResponse = true
+            assertIs<SyncResult.Failed>(device.sync())
+            val remote = Remote(server)
+            remote.renameReadingBookmark(1, "Daily", t(1))
+            device.readingBookmarks.clear(1, t(2))
+
+            device.settle()
+
+            assertEquals(mapOf(1 to "-", 2 to "18:10"), remote.readingSlots())
+            assertEquals(remote.readingSlots(), device.readingSlots())
+            assertEquals("Daily", remote.readingBookmarkName(1))
+            assertEquals(listOf("UPDATE READING_BOOKMARK"), server.mutationTypesOfLastPost())
+        }
+    }
+
+    @Test
+    fun `an independently matching slot cannot confirm a dropped batch`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            device.syncOk()
+            device.readingBookmarks.set(1, ReadingLocation.ayah(18, 10), t(5))
+            device.readingBookmarks.set(2, ReadingLocation.ayah(36, 1), t(6))
+            device.readingBookmarks.rename(2, "Daily", t(6))
+            server.dropNextPost = true
+            assertIs<SyncResult.Failed>(device.sync())
+            val remote = Remote(server)
+            assertTrue(remote.readingSlots().isEmpty())
+            // Even the creation time matches, as it can when two devices import the same bookmark.
+            Device(server).use { other ->
+                other.readingBookmarks.set(1, ReadingLocation.ayah(18, 10), t(5))
+                other.syncOk()
+            }
+            remote.setReadingBookmark(2, 2, 255, t(2))
+
+            device.settle()
+
+            assertEquals(mapOf(1 to "18:10", 2 to "36:1"), remote.readingSlots())
+            assertEquals("Daily", remote.readingBookmarkName(2))
+            assertEquals(remote.readingSlots(), device.readingSlots())
+        }
+    }
+
+    @Test
+    fun `a pending placement in a cleared slot can move again after restarting the engine`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            val remote = Remote(server)
+            remote.setReadingBookmark(1, 67, 1, t(1))
+            remote.setReadingBookmark(2, 2, 255, t(1))
+            remote.renameReadingBookmark(2, "Daily", t(1))
+            remote.clearReadingBookmark(2, t(2))
+            device.readingBookmarks.set(1, ReadingLocation.ayah(18, 10), t(0))
+            device.readingBookmarks.rename(3, "Review", t(0))
+            assertIs<SyncResult.Success>(device.sync(push = false))
+            assertEquals(mapOf(1 to "67:1", 2 to "18:10", 3 to "-"), device.readingSlots())
+
+            device.upgrade("2")
+            remote.setReadingBookmark(2, 36, 1, t(3))
+            device.settle()
+
+            assertEquals(mapOf(1 to "67:1", 2 to "36:1", 3 to "18:10"), remote.readingSlots())
+            assertEquals("Daily", remote.readingBookmarkName(2))
+            assertEquals("Review", remote.readingBookmarkName(3))
+            assertEquals(remote.readingSlots(), device.readingSlots())
+        }
+    }
+
+    @Test
+    fun `a confirmed placement follows a web move before the next pull without claiming another spare`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            val remote = Remote(server)
+            remote.setReadingBookmark(1, 67, 1, t(0))
+            device.readingBookmarks.set(1, ReadingLocation.ayah(18, 10), t(1))
+            device.syncOk()
+            assertEquals(mapOf(1 to "67:1", 2 to "18:10"), remote.readingSlots())
+
+            remote.setReadingBookmark(2, 36, 1, t(2))
+            device.settle()
+
+            assertEquals(mapOf(1 to "67:1", 2 to "36:1"), remote.readingSlots())
+            assertEquals(remote.readingSlots(), device.readingSlots())
+            assertEquals(1, server.postBodies.size)
+        }
+    }
+
+    @Test
+    fun `a matching page cannot settle a dropped update or deletion in the same batch`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            val note = device.addNote("Delete this note", "2:255", t(0))
+            device.readingBookmarks.set(2, ReadingLocation.ayah(2, 255), t(0))
+            device.settle()
+            device.notes.deleteNote(note)
+            val page = ReadingLocation.page(300, ServerMushaf.QCF_V1)
+            device.readingBookmarks.set(1, page, t(1))
+            device.readingBookmarks.set(2, ReadingLocation.ayah(18, 10), t(2))
+            server.dropNextPost = true
+            assertIs<SyncResult.Failed>(device.sync())
+            Device(server).use { other ->
+                other.readingBookmarks.set(1, page, t(1))
+                other.syncOk()
+            }
+
+            device.settle()
+
+            val remote = Remote(server)
+            assertEquals(mapOf(1 to "page 300", 2 to "18:10"), remote.readingSlots())
+            assertEquals(remote.readingSlots(), device.readingSlots())
+            assertTrue(remote.noteBodies().isEmpty())
+        }
+    }
+
+    @Test
+    fun `a matching independent import cannot erase a newer name after a dropped create`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            device.syncOk()
+            val place = ReadingLocation.ayah(18, 10)
+            device.readingBookmarks.set(1, place, t(1))
+            device.readingBookmarks.rename(1, "Daily", t(3))
+            server.dropNextPost = true
+            assertIs<SyncResult.Failed>(device.sync())
+            Device(server).use { other ->
+                other.readingBookmarks.set(1, place, t(1))
+                other.syncOk()
+            }
+
+            device.settle()
+
+            assertEquals("Daily", Remote(server).readingBookmarkName(1))
+            assertEquals("Daily", device.readingBookmarks.readingBookmarks().single().name)
+        }
+    }
+
+    @Test
+    fun `a tablet moving to the same place cannot confirm a dropped rename`() = FakeSyncServer().use { server ->
+        Device(server).use { phone ->
+            phone.readingBookmarks.rename(1, "Old", t(0))
+            phone.settle()
+            val place = ReadingLocation.ayah(18, 10)
+            phone.readingBookmarks.set(1, place, t(1))
+            phone.readingBookmarks.rename(1, "Daily", t(1))
+            server.dropNextPost = true
+            assertIs<SyncResult.Failed>(phone.sync())
+            Device(server).use { tablet ->
+                tablet.syncOk()
+                tablet.readingBookmarks.set(1, place, t(2))
+                tablet.syncOk()
+            }
+
+            phone.settle()
+
+            assertEquals("Daily", Remote(server).readingBookmarkName(1))
+            assertEquals("Daily", phone.readingBookmarks.readingBookmarks().single().name)
+        }
+    }
+
+    @Test
+    fun `a missing remote creation time cannot prove a dropped create`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            device.syncOk()
+            device.readingBookmarks.set(1, ReadingLocation.ayah(18, 10), t(1))
+            server.dropNextPost = true
+            assertIs<SyncResult.Failed>(device.sync())
+            val remote = Remote(server)
+            remote.setReadingBookmark(1, 18, 10, t(1)) // clientUpdatedAt only
+            device.readingBookmarks.clear(1, t(2))
+
+            device.settle()
+
+            assertEquals(mapOf(1 to "18:10"), remote.readingSlots())
+            assertEquals(remote.readingSlots(), device.readingSlots())
+        }
+    }
+
+    @Test
+    fun `a clear after a lost update into a spare survives the server echo and a web rename`() {
+        for (place in listOf(ReadingLocation.page(300, ServerMushaf.QCF_V1), ReadingLocation.ayah(18, 10))) {
+            FakeSyncServer().use { server ->
+                Device(server).use { device ->
+                    val remote = Remote(server)
+                    remote.setReadingBookmark(1, 67, 1, t(0))
+                    remote.setReadingBookmark(2, 2, 255, t(0))
+                    remote.clearReadingBookmark(2, t(1))
+                    device.readingBookmarks.set(1, place, t(2))
+                    if (place.type == "page") device.readingBookmarks.rename(1, "Review", t(2))
+                    server.loseNextPostResponse = true
+                    assertIs<SyncResult.Failed>(device.sync())
+                    assertEquals(listOf("UPDATE READING_BOOKMARK"), server.mutationTypesOfLastPost())
+                    device.readingBookmarks.clear(2, t(3))
+                    remote.renameReadingBookmark(2, "Daily", t(4))
+
+                    device.settle()
+
+                    assertEquals(mapOf(1 to "67:1", 2 to "-"), remote.readingSlots(), "$place")
+                    assertEquals("Daily", remote.readingBookmarkName(2))
+                    assertEquals(remote.readingSlots(), device.readingSlots())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a retry leaves local spare labels on their own slots`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            val remote = Remote(server)
+            remote.setReadingBookmark(1, 67, 1, t(0))
+            device.readingBookmarks.set(1, ReadingLocation.ayah(18, 10), t(1))
+            device.readingBookmarks.rename(2, "Daily", t(2))
+            device.readingBookmarks.rename(3, "Review", t(2))
+            assertIs<SyncResult.Success>(device.sync(push = false))
+            remote.setReadingBookmark(2, 36, 1, t(3))
+
+            device.settle()
+
+            assertEquals(mapOf(1 to "67:1", 2 to "36:1", 3 to "18:10"), remote.readingSlots())
+            assertEquals("Daily", remote.readingBookmarkName(2))
+            assertEquals("Review", remote.readingBookmarkName(3))
+        }
+    }
+
+    @Test
+    fun `a spare's newer clear does not make a displaced place newer when the last spare is taken`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            val remote = Remote(server)
+            remote.setReadingBookmark(1, 67, 1, t(0))
+            remote.setReadingBookmark(3, 2, 255, t(0))
+            device.readingBookmarks.set(1, ReadingLocation.ayah(18, 10), t(1))
+            device.readingBookmarks.clear(2, t(10))
+            assertIs<SyncResult.Success>(device.sync(push = false))
+            remote.setReadingBookmark(2, 36, 1, t(5))
+
+            device.settle()
+
+            assertEquals(mapOf(1 to "67:1", 2 to "36:1", 3 to "2:255"), remote.readingSlots())
+            assertEquals(remote.readingSlots(), device.readingSlots())
+        }
+    }
+
+    @Test
+    fun `a renamed single create whose response was lost still takes the local clear`() {
+        for (place in listOf(ReadingLocation.ayah(2, 255), ReadingLocation.page(300, ServerMushaf.QCF_V1))) {
+            FakeSyncServer().use { server ->
+                Device(server).use { device ->
+                    device.readingBookmarks.set(1, place, t(0))
+                    server.loseNextPostResponse = true
+                    assertIs<SyncResult.Failed>(device.sync())
+                    val remote = Remote(server)
+                    remote.renameReadingBookmark(1, "Daily", t(1))
+                    device.readingBookmarks.clear(1, t(2))
+
+                    device.settle()
+
+                    assertEquals(mapOf(1 to "-"), remote.readingSlots(), "$place")
+                    assertEquals("Daily", remote.readingBookmarkName(1))
+                    assertEquals(remote.readingSlots(), device.readingSlots())
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `a later web rename of a rendered page is not a move against a local clear`() {
+        for (lost in listOf(false, true)) FakeSyncServer().use { server ->
+            Device(server).use { device ->
+                device.readingBookmarks.set(1, ReadingLocation.page(300, ServerMushaf.QCF_V1), t(0))
+                device.readingBookmarks.set(2, ReadingLocation.ayah(18, 10), t(0))
+                server.loseNextPostResponse = lost
+                if (lost) assertIs<SyncResult.Failed>(device.sync()) else device.syncOk()
+                device.readingBookmarks.clear(1, t(1))
+                val remote = Remote(server)
+                remote.renameReadingBookmark(1, "Daily", t(2))
+
+                device.settle()
+
+                assertEquals(mapOf(1 to "-", 2 to "18:10"), remote.readingSlots(), "lost=$lost")
+                assertEquals("Daily", remote.readingBookmarkName(1))
+                assertEquals(remote.readingSlots(), device.readingSlots())
+            }
+        }
+    }
+
+    @Test
+    fun `a different page in the same slot is not the echo of a lost create`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            device.readingBookmarks.set(1, ReadingLocation.page(300, ServerMushaf.QCF_V1), t(0))
+            server.loseNextPostResponse = true
+            assertIs<SyncResult.Failed>(device.sync())
+            Remote(server).setReadingPage(1, 301, mushafId = 1, updatedAt = t(1))
+
+            device.readingBookmarks.clear(1, t(2))
+            device.settle()
+
+            assertEquals(mapOf(1 to "page 301"), device.readingSlots())
+            assertEquals(1, server.postBodies.size, "no clear of the other device's page")
         }
     }
 
@@ -241,6 +562,24 @@ class ReadingBookmarksSyncTest {
             assertEquals("2:255", Remote(server).readingVerse())
             assertEquals(mapOf(1 to "2:255"), device.readingSlots())
             assertEquals(emptySet(), device.versesIn(FAVORITES))
+        }
+    }
+
+    @Test
+    fun `a rename before first sync keeps the account's location and metadata in the update`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            val metadata = buildJsonObject { put("source", "QDC_WEB"); put("pinned", true) }
+            val remote = Remote(server)
+            remote.setReadingBookmark(1, 18, 10, t(0), metadata)
+            device.readingBookmarks.rename(1, "Daily", t(1))
+
+            device.settle()
+
+            assertEquals(mapOf(1 to "18:10"), remote.readingSlots())
+            assertEquals("Daily", remote.readingBookmarkName(1))
+            assertEquals(metadata, remote.readingBookmarkMetadata(1))
+            assertEquals(buildJsonObject { put("pinned", true) }, device.readingBookmarks.readingBookmarks().single().metadata)
+            assertEquals(1, server.postBodies.size)
         }
     }
 
