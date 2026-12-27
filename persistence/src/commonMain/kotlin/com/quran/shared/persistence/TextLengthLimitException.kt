@@ -4,7 +4,8 @@ import com.quran.shared.mutations.ServerTextLimit
 
 enum class TextLengthField {
     NOTE_BODY,
-    COLLECTION_NAME
+    COLLECTION_NAME,
+    READING_BOOKMARK_NAME
 }
 
 enum class TextLengthBound {
@@ -13,11 +14,11 @@ enum class TextLengthBound {
 }
 
 /**
- * Thrown when a note body or collection name is outside the server's length limits.
+ * Thrown when a note body, collection name or reading bookmark name is outside the server's length limits.
  *
  * @property limit the minimum for [TextLengthBound.TOO_SHORT], or the maximum for [TextLengthBound.TOO_LONG].
  * @property length the length as the server measures it, in UTF-16 code units: a note body trimmed (before the server
- *   encodes it), a collection name trimmed and HTML-escaped.
+ *   encodes it), a collection name trimmed and HTML-escaped, a reading bookmark name trimmed.
  */
 class TextLengthLimitException(
     val field: TextLengthField,
@@ -32,6 +33,7 @@ internal fun requireServerTextLength(field: TextLengthField, text: String) {
     val serverLimit = when (field) {
         TextLengthField.NOTE_BODY -> ServerTextLimit.NOTE_BODY
         TextLengthField.COLLECTION_NAME -> ServerTextLimit.COLLECTION_NAME
+        TextLengthField.READING_BOOKMARK_NAME -> ServerTextLimit.READING_BOOKMARK_NAME
     }
     val length = serverLimit.serverLength(text)
     when {

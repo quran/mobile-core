@@ -2,15 +2,19 @@ package com.quran.shared.persistence.repository.readingbookmark.repository
 
 import app.cash.sqldelight.coroutines.asFlow
 import com.quran.shared.di.AppScope
+import com.quran.shared.persistence.ReadingBookmarkInUseException
+import com.quran.shared.persistence.TextLengthField
 import com.quran.shared.persistence.model.Mushaf
 import com.quran.shared.persistence.model.ReadingBookmark
 import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.model.ReadingBookmarks
+import com.quran.shared.persistence.model.neverSavedReadingBookmark
 import com.quran.shared.persistence.model.toReadingBookmarkSlot
 import com.quran.shared.persistence.repository.readingbookmark.ReadingBookmarkStore
 import com.quran.shared.persistence.repository.readingbookmark.location
 import com.quran.shared.persistence.repository.readingbookmark.mapping.ReadingBookmarkPageMapper
+import com.quran.shared.persistence.requireServerTextLength
 import com.quran.shared.persistence.util.PlatformDateTime
 import com.quran.shared.persistence.util.currentPlatformDateTime
 import com.quran.shared.persistence.util.toEpochMillisecondsFromPlatform
@@ -84,11 +88,40 @@ class ReadingBookmarksRepositoryImpl(
     override suspend fun clearReadingBookmark(slot: ReadingBookmarkSlot, timestamp: PlatformDateTime): ReadingBookmark =
         write(mushaf = null) { store.setLocation(slot, null, timestamp.toEpochMillisecondsFromPlatform()) }
 
+    override suspend fun addReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        name: String,
+        place: ReadingBookmarkPlace?,
+        timestamp: PlatformDateTime
+    ): ReadingBookmark {
+        requireServerTextLength(TextLengthField.READING_BOOKMARK_NAME, name)
+        val location = when (place) {
+            is ReadingBookmarkPlace.Ayah -> ReadingLocation.ayah(place.sura, place.ayah)
+            is ReadingBookmarkPlace.Page -> ReadingBookmarkPageMapper.serverLocation(place.page, place.mushaf)
+            null -> null
+        }
+        return write((place as? ReadingBookmarkPlace.Page)?.mushaf) {
+            if (store.get(slot)?.isInUse == true) throw ReadingBookmarkInUseException(slot)
+            store.add(slot, name, location, timestamp.toEpochMillisecondsFromPlatform())
+        }
+    }
+
+    override suspend fun deleteReadingBookmark(slot: ReadingBookmarkSlot, timestamp: PlatformDateTime): ReadingBookmark =
+        withContext(Dispatchers.IO) {
+            database.transactionWithResult { store.delete(slot, timestamp.toEpochMillisecondsFromPlatform()) }
+                ?.toReadingBookmark(mushaf = null)
+                ?: neverSavedReadingBookmark(slot)
+        }
+
     /** Writes a slot and returns it read in [mushaf]; null for a write that can't leave a page (an ayah or a clear). */
     private suspend fun write(mushaf: Mushaf?, block: () -> Reading_bookmark): ReadingBookmark = withContext(Dispatchers.IO) {
         database.transactionWithResult { block() }.toReadingBookmark(mushaf) ?: error("Expected a reading bookmark slot 1 to 3.")
     }
 }
+
+/** A location no mushaf here shows (a surah or juz set on the web) isn't in use: the app offers its slot as empty. */
+private val Reading_bookmark.isInUse: Boolean
+    get() = name != null || Mushaf.entries.any { toReadingBookmark(it)?.place != null }
 
 /**
  * A slot as the app shows it, page bookmarks as pages of [mushaf]. A location the app has no model for (a surah or juz

@@ -5,8 +5,8 @@ internal import Shared
 /// Reads and writes Quran user data, and syncs it when the user is signed in.
 ///
 /// Reads and writes throw `CancellationError` when cancelled, ``MobileSyncTextLengthLimitError`` when
-/// a note body or collection name is outside the length limits, the collection errors documented on
-/// each collection write, and ``MobileSyncDataError`` otherwise.
+/// a note body, collection name or new reading bookmark's name is outside the length limits, the errors
+/// documented on each collection write and on adding a reading bookmark, and ``MobileSyncDataError`` otherwise.
 /// Observation sequences end when their task is cancelled and leave out values this package doesn't
 /// know yet, such as a new highlight color. Writes default `timestamp` to now.
 public struct MobileSyncDataService: @unchecked Sendable {
@@ -367,6 +367,36 @@ public struct MobileSyncDataService: @unchecked Sendable {
     try await bridgingReadingBookmark {
       try await asyncFunction(
         for: service.clearReadingBookmark(slot: slot.kotlinSlot, timestamp: timestamp)
+      )
+    }
+  }
+
+  /// Gives `slot`, one of ``MobileSyncReadingBookmarks/slotsToAdd``, a name and a place, or no place yet, in one write.
+  ///
+  /// - Throws: ``MobileSyncReadingBookmarkInUseError`` when `slot` has a name or a place,
+  ///   ``MobileSyncTextLengthLimitError`` when `name` is blank or too long, and
+  ///   `MobileSyncDataError.invalidArgument` for a page its mushaf doesn't have.
+  public func addReadingBookmark(
+    slot: MobileSyncReadingBookmarkSlot,
+    name: String,
+    place: MobileSyncReadingBookmarkPlace?,
+    timestamp: Date = Date()
+  ) async throws -> MobileSyncReadingBookmark {
+    try await bridgingReadingBookmark {
+      try await asyncFunction(
+        for: service.addReadingBookmark(slot: slot.kotlinSlot, name: name, place: place?.kotlinPlace, timestamp: timestamp)
+      )
+    }
+  }
+
+  /// Empties a slot's name and place in one write. Deleting an empty one changes nothing.
+  public func deleteReadingBookmark(
+    slot: MobileSyncReadingBookmarkSlot,
+    timestamp: Date = Date()
+  ) async throws -> MobileSyncReadingBookmark {
+    try await bridgingReadingBookmark {
+      try await asyncFunction(
+        for: service.deleteReadingBookmark(slot: slot.kotlinSlot, timestamp: timestamp)
       )
     }
   }
