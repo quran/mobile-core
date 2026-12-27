@@ -6,6 +6,7 @@ import com.quran.shared.persistence.createTestDatabase
 import com.quran.shared.persistence.markSynced
 import com.quran.shared.persistence.model.Mushaf
 import com.quran.shared.persistence.model.ReadingBookmarkPlace
+import com.quran.shared.persistence.model.ReadingBookmarkSession
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.pending
 import com.quran.shared.persistence.repository.readingbookmark.repository.ReadingBookmarksRepositoryImpl
@@ -340,7 +341,7 @@ class ReadingBookmarksRepositoryTest {
         val saved = repository.getReadingBookmarksFlow(Mushaf.INDOPAK_15_LINES).first()
 
         assertEquals(ReadingBookmarkPlace.Page(537, Mushaf.INDOPAK_15_LINES), saved.enabled.single().place)
-        assertEquals(saved.enabled.single(), saved.suggested(listOf(537), lastUsed = null))
+        assertEquals(saved.enabled.single(), saved.suggested(listOf(537), ReadingBookmarkSession()))
     }
 
     private fun rows() = database.synced.readingBookmarksQueries.all().executeAsList()

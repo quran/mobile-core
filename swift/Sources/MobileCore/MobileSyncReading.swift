@@ -60,25 +60,72 @@ public struct MobileSyncReadingBookmarks: Hashable, Sendable {
     self.init(ReadingBookmarks(bookmarks: bookmarks.map(\.kotlinBookmark), mushaf: mushaf.kotlinMushaf))
   }
 
-  /// The bookmark a button on `pages`, the pages on screen, acts on: one already there, or else `lastUsed`'s, even
-  /// when it's empty, or else a guess.
-  public func suggested(pages: [Int], lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
+  /// The bookmark a button on `pages`, the pages on screen, acts on: one already there, or else the last used, even
+  /// when it's empty, or else the one just added, or else a guess from where the Quran opened.
+  public func suggested(pages: [Int], session: MobileSyncReadingBookmarkSession) -> MobileSyncReadingBookmark {
     Self.known(
       bookmarks.suggested(
-        pages: pages.map { KotlinInt(int: Int32($0)) }, lastUsed: lastUsed?.kotlinSlot))
+        pages: pages.map { KotlinInt(int: Int32($0)) }, session: session.kotlinSession))
   }
 
   /// The bookmark a button on an ayah acts on, chosen as for pages.
-  public func suggested(sura: Int, ayah: Int, lastUsed: MobileSyncReadingBookmarkSlot?) -> MobileSyncReadingBookmark {
+  public func suggested(
+    sura: Int, ayah: Int, session: MobileSyncReadingBookmarkSession
+  ) -> MobileSyncReadingBookmark {
     Self.known(
       bookmarks.suggested(
         ayah: ReadingBookmarkPlaceAyah(sura: Int32(sura), ayah: Int32(ayah)),
-        lastUsed: lastUsed?.kotlinSlot))
+        session: session.kotlinSession))
   }
 
   /// A copy with one bookmark changed, to draw a change before it's saved.
   public func replacing(_ bookmark: MobileSyncReadingBookmark) -> Self {
     Self(bookmarks.replacing(bookmark: bookmark.kotlinBookmark))
+  }
+}
+
+/// What decides which reading bookmark is suggested, besides the bookmarks themselves, until the Quran opens again. The
+/// app keeps the current one in memory. To undo a change, it puts back the one from before.
+public struct MobileSyncReadingBookmarkSession: Hashable, Sendable {
+  /// Where the Quran opened, which the guess is measured from, however far the reader has moved since.
+  public let openedAt: MobileSyncReadingBookmarkPlace?
+  /// The bookmark the Quran opened from, or the reader last used since. `nil` until there is one.
+  public let lastUsed: MobileSyncReadingBookmarkSlot?
+  /// A bookmark added without a place, suggested until it gets one.
+  public let justAdded: MobileSyncReadingBookmarkSlot?
+
+  public init(
+    openedAt: MobileSyncReadingBookmarkPlace? = nil,
+    lastUsed: MobileSyncReadingBookmarkSlot? = nil,
+    justAdded: MobileSyncReadingBookmarkSlot? = nil
+  ) {
+    self.openedAt = openedAt
+    self.lastUsed = lastUsed
+    self.justAdded = justAdded
+  }
+
+  /// The Quran opened at `place`, from the reading bookmark `slot`, or `nil` when it opened from anywhere else.
+  public func opened(at place: MobileSyncReadingBookmarkPlace, from slot: MobileSyncReadingBookmarkSlot?) -> Self {
+    Self(kotlinSession.opened(place: place.kotlinPlace, slot: slot?.kotlinSlot))
+  }
+
+  /// The reader picked, set, moved or cleared `slot`. A cleared one stays on offer, so the next tap can't move another.
+  public func used(_ slot: MobileSyncReadingBookmarkSlot) -> Self {
+    Self(kotlinSession.used(slot: slot.kotlinSlot))
+  }
+
+  /// `slot` got a name and no place.
+  public func added(_ slot: MobileSyncReadingBookmarkSlot) -> Self {
+    Self(kotlinSession.added(slot: slot.kotlinSlot))
+  }
+
+  /// `slot` was cleared outside the reader, so it had a place and is no longer just added.
+  public func cleared(_ slot: MobileSyncReadingBookmarkSlot) -> Self {
+    Self(kotlinSession.cleared(slot: slot.kotlinSlot))
+  }
+
+  public func deleted(_ slot: MobileSyncReadingBookmarkSlot) -> Self {
+    Self(kotlinSession.deleted(slot: slot.kotlinSlot))
   }
 }
 
@@ -180,6 +227,22 @@ extension MobileSyncReadingBookmarks {
       preconditionFailure("Unknown reading bookmark \(bookmark)")
     }
     return known
+  }
+}
+
+extension MobileSyncReadingBookmarkSession {
+  /// Every value came from Swift, so each is known here.
+  private init(_ session: ReadingBookmarkSession) {
+    self.init(
+      openedAt: session.openedAt.flatMap(MobileSyncReadingBookmarkPlace.init),
+      lastUsed: session.lastUsed.flatMap(MobileSyncReadingBookmarkSlot.init),
+      justAdded: session.justAdded.flatMap(MobileSyncReadingBookmarkSlot.init)
+    )
+  }
+
+  fileprivate var kotlinSession: ReadingBookmarkSession {
+    ReadingBookmarkSession(
+      openedAt: openedAt?.kotlinPlace, lastUsed: lastUsed?.kotlinSlot, justAdded: justAdded?.kotlinSlot)
   }
 }
 

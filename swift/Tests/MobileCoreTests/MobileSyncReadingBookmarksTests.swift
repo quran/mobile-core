@@ -30,10 +30,26 @@ final class MobileSyncReadingBookmarksTests: XCTestCase {
     let orange = bookmark(.orange, .ayah(sura: 18, ayah: 10), modifiedAt: 3)
     let bookmarks = MobileSyncReadingBookmarks([teal, red, orange], mushaf: .madani1440)
 
-    XCTAssertEqual(bookmarks.suggested(pages: [100, 101], lastUsed: nil), teal, "The nearby guess")
-    XCTAssertEqual(bookmarks.suggested(pages: [100, 101], lastUsed: .red), red)
-    XCTAssertEqual(bookmarks.suggested(pages: [41, 42], lastUsed: .teal), red, "Already here")
-    XCTAssertEqual(bookmarks.suggested(sura: 18, ayah: 10, lastUsed: .teal), orange, "Already here")
+    let opened = MobileSyncReadingBookmarkSession().opened(at: .page(100, mushaf: .madani1440), from: nil)
+
+    XCTAssertEqual(bookmarks.suggested(pages: [200, 201], session: opened), teal, "The guess from page 100")
+    XCTAssertEqual(bookmarks.suggested(sura: 2, ayah: 1, session: opened), teal, "The guess from page 100")
+    XCTAssertEqual(bookmarks.suggested(pages: [100, 101], session: opened.used(.red)), red)
+    XCTAssertEqual(bookmarks.suggested(pages: [41, 42], session: opened.used(.teal)), red, "Already here")
+    XCTAssertEqual(bookmarks.suggested(sura: 18, ayah: 10, session: opened.used(.teal)), orange, "Already here")
+  }
+
+  func testSessionKeepsWhatHappened() {
+    typealias Session = MobileSyncReadingBookmarkSession
+    let page = MobileSyncReadingBookmarkPlace.page(300, mushaf: .indopak15Lines)
+    let ayah = MobileSyncReadingBookmarkPlace.ayah(sura: 2, ayah: 255)
+    let session = Session().added(.orange).opened(at: page, from: .red)
+
+    XCTAssertEqual(session, Session(openedAt: page, lastUsed: .red, justAdded: .orange))
+    XCTAssertEqual(session.opened(at: ayah, from: nil), Session(openedAt: ayah, justAdded: .orange))
+    XCTAssertEqual(session.used(.orange), Session(openedAt: page, lastUsed: .orange))
+    XCTAssertEqual(session.cleared(.orange), Session(openedAt: page, lastUsed: .red))
+    XCTAssertEqual(session.deleted(.red), Session(openedAt: page, justAdded: .orange))
   }
 
   func testReplacingGivesACopy() {
