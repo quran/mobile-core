@@ -92,16 +92,20 @@ mushaf doesn't have throws `MobileSyncDataError.invalidArgument`, and importing 
 The sequence yields a `MobileSyncReadingBookmarks`:
 
 ```swift
+var session = MobileSyncReadingBookmarkSession()
+session = session.opened(at: .page(100, mushaf: .madani1440), from: nil)
+
 for try await bookmarks in data.readingBookmarksSequence(mushaf: .madani1440) {
   bookmarks.enabled // The ones to show.
   bookmarks.slotsToAdd // The colors a new one can take.
-  bookmarks.suggested(pages: [100], lastUsed: .red) // The one a button on page 100 acts on.
-  bookmarks.suggested(sura: 2, ayah: 255, lastUsed: nil) // The one a button on 2:255 acts on.
+  bookmarks.suggested(pages: [101], session: session) // The one a button on page 101 acts on.
+  bookmarks.suggested(sura: 2, ayah: 255, session: session) // The one a button on 2:255 acts on.
 }
 ```
 
-The app remembers the last one used and passes it in. `replacing(_:)` gives a copy with one bookmark changed, to draw a
-change before it's saved.
+The app keeps the `MobileSyncReadingBookmarkSession` in memory and replaces it when the Quran opens (`opened(at:from:)`)
+and when a bookmark is used, added, cleared outside the reader or deleted. `replacing(_:)` gives a copy with one
+bookmark changed, to draw a change before it's saved.
 
 `addReadingBookmark(slot:name:place:)` saves a name and a place in one write, and `deleteReadingBookmark(slot:)`
 empties both; `clearReadingBookmark(slot:)` keeps the name.

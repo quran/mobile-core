@@ -378,7 +378,8 @@ mapping.
   would relabel the page as a 1440 page until it keeps the mushaf id (quran/mobile-sync#354).
 - `readingBookmarks(mushaf)` emits a `ReadingBookmarks`, which has the rules both apps share: the
   bookmarks to show (`enabled`), the colors a new one can take (`slotsToAdd`), and the one a button on
-  a page or an ayah acts on (`suggested`).
+  a page or an ayah acts on (`suggested`). The app keeps a `ReadingBookmarkSession`, what happened since
+  the Quran opened, and passes it to `suggested`.
 - `addReadingBookmark(slot, name, place)` saves a name and a place in one write, and
   `deleteReadingBookmark(slot)` empties both; `clearReadingBookmark(slot)` keeps the name.
 - `setPageReadingBookmark(slot, page, mushaf)` throws `IllegalArgumentException` for a page the
