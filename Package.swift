@@ -11,8 +11,8 @@ let testSupportTargetName = "MobileCoreTestSupport"
 let localBinaryPath = ProcessInfo.processInfo.environment["MOBILE_CORE_XCFRAMEWORK_PATH"]?
   .trimmingCharacters(in: .whitespacesAndNewlines)
 // The Release workflow sets these two in each release commit; between releases they name the last release.
-let remoteVersion = "0.3.0"
-let remoteChecksum = "9547a581381ac3c22d5b151b3d7395a15d22a2a6af6ddec31082b9f30f25aa04"
+let remoteVersion = "0.3.1"
+let remoteChecksum = "5b4ae6f8bc16c9db44060ddeef6bc4591cad17a7e70bc3d0c4fd80dd6f65e50d"
 
 let binaryTarget: Target = {
   if let localBinaryPath, !localBinaryPath.isEmpty {
