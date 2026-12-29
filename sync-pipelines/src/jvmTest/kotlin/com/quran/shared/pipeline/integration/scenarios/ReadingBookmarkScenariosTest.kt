@@ -5,6 +5,7 @@ import com.quran.shared.persistence.model.ReadingBookmarkPlace
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.pipeline.integration.DeviceTimings
 import com.quran.shared.pipeline.integration.assertSucceeded
+import com.quran.shared.pipeline.integration.knownIssue
 import com.quran.shared.pipeline.integration.server.ClientTimes
 import com.quran.shared.pipeline.integration.syncScenario
 import kotlinx.coroutines.flow.first
@@ -604,5 +605,125 @@ class ReadingBookmarkScenariosTest {
         val expected = mapOf(1 to (null to 67), 2 to ("Weekend" to 36), 3 to ("Review" to 18))
         assertEquals(expected, slots.associate { it.slot to (it.name to it.key) })
         assertConverged(ALICE, phone)
+    }
+
+    /**
+     * The device's place is already in the account, so it needs no slot and nothing in the account should give way
+     * to it. With no spare slot, the account's other place is replaced and the device's place ends up in two slots.
+     */
+    @Test
+    fun `RB-31 first login with no spare slot drops no account place for one the account already has`() {
+        for (deviceFillsThird in listOf(false, true)) syncScenario {
+            val phone = device("phone")
+            val web = web(ALICE)
+            val times = ClientTimes(T0, T0)
+            web.setAyahReadingBookmark(1, 67, 1, times = times)
+            web.setAyahReadingBookmark(2, 18, 10, times = times)
+            if (deviceFillsThird) {
+                phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.RED, 36, 1, at(500))
+            } else {
+                web.setAyahReadingBookmark(3, 36, 1, times = times)
+            }
+            phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.TEAL, 18, 10, at(1_000))
+
+            assertSucceeded(phone.login(ALICE))
+            syncUntilQuiescent(phone)
+
+            val slots = server.state(ALICE).readingBookmarks
+            val expected = mapOf(1 to (67 to 1), 2 to (18 to 10), 3 to (36 to 1))
+            assertEquals(expected, slots.associate { it.slot to (it.key to it.verse) }, "deviceFillsThird=$deviceFillsThird")
+            assertConverged(ALICE, phone)
+        }
+    }
+
+    /**
+     * Like RB-25, but the user reads on between the first pull and the push that lands. The bookmark has still
+     * never reached the account, so it should find another spare whichever of the two edits is newer.
+     */
+    @Test
+    fun `RB-32 a bookmark first login moved to a spare finds another when the web takes it, read on or not`() {
+        for ((readOn, webAt) in listOf(false to 3_000L, true to 3_000L, true to 1_500L)) syncScenario {
+            val phone = device("phone", DeviceTimings(maximumRetries = 0))
+            val web = web(ALICE)
+            web.setAyahReadingBookmark(1, 67, 1, times = ClientTimes(T0, T0))
+            phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.TEAL, 18, 10, at(1_000))
+            server.faults.failRequests(status = 503) { it.isPost }
+            assertEquals(listOf(503), phone.login(ALICE).postStatuses)
+            val moved = phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single { it.slot == ReadingBookmarkSlot.ORANGE }
+            assertEquals(ReadingBookmarkPlace.Ayah(18, 10), moved.place, "the first pull moved it to the spare slot")
+
+            if (readOn) phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.ORANGE, 18, 11, at(2_000))
+            web.setAyahReadingBookmark(2, 36, 1, times = ClientTimes(T0 + webAt, T0 + webAt))
+            syncUntilQuiescent(phone)
+
+            val expected = mapOf(1 to (67 to 1), 2 to (36 to 1), 3 to (18 to if (readOn) 11 else 10))
+            val slots = server.state(ALICE).readingBookmarks
+            assertEquals(expected, slots.associate { it.slot to (it.key to it.verse) }, "readOn=$readOn, webAt=$webAt")
+            assertConverged(ALICE, phone)
+        }
+    }
+
+    /**
+     * The rename reached the server; only its response was lost. The web's later rename gets a newer time, as the
+     * backend stamps every write itself, and the phone's move comes after both.
+     */
+    @Test
+    fun `RB-33 a web rename after this device's rename landed survives a local move, the response lost or not`() {
+        for (lost in listOf(false, true)) syncScenario {
+            val steps: suspend () -> Unit = {
+                val phone = device("phone", DeviceTimings(maximumRetries = 0))
+                assertSucceeded(phone.login(ALICE))
+                phone.data.addReadingBookmark(ReadingBookmarkSlot.TEAL, "Old", ReadingBookmarkPlace.Ayah(18, 10), at(0))
+                syncUntilQuiescent(phone)
+                phone.data.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Daily", Mushaf.MADANI_1440, at(1_000))
+                if (lost) server.faults.loseResponse { it.carries("READING_BOOKMARK", "UPDATE") }
+                assertEquals(listOf(if (lost) 504 else 200), phone.syncNow().postStatuses)
+                assertEquals("Daily", server.state(ALICE).readingBookmarks.single { it.slot == 1 }.name, "the rename landed")
+
+                web(ALICE).renameReadingBookmark(1, "Weekend", ClientTimes(updatedAt = T0 + 1_500))
+                phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.TEAL, 18, 20, at(2_000))
+                syncUntilQuiescent(phone)
+
+                val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
+                assertEquals(Triple("Weekend", 18, 20), Triple(slot.name, slot.key, slot.verse), "lost=$lost")
+                assertConverged(ALICE, phone)
+            }
+            // The response received: it works. The response lost: nothing on the server shows the request arrived.
+            if (lost) {
+                knownIssue("#22", "A web rename after a rename whose response was lost is replaced by the device name", expect = failureMentions("lost=true")) { steps() }
+            } else {
+                steps()
+            }
+        }
+    }
+
+    /** The clear reached the server; only its response was lost. The web then puts the slot back on the same verse. */
+    @Test
+    fun `RB-34 a place set again on the web survives this device's clear that landed, the response lost or not`() {
+        for (lost in listOf(false, true)) syncScenario {
+            val steps: suspend () -> Unit = {
+                val phone = device("phone", DeviceTimings(maximumRetries = 0))
+                assertSucceeded(phone.login(ALICE))
+                phone.data.setAyahReadingBookmark(ReadingBookmarkSlot.TEAL, 18, 10, at(0))
+                syncUntilQuiescent(phone)
+                phone.data.clearReadingBookmark(ReadingBookmarkSlot.TEAL, at(1_000))
+                if (lost) server.faults.loseResponse { it.carries("READING_BOOKMARK", "UPDATE") }
+                assertEquals(listOf(if (lost) 504 else 200), phone.syncNow().postStatuses)
+                assertFalse(server.state(ALICE).readingBookmarks.single { it.slot == 1 }.isPlaced, "the clear landed")
+
+                web(ALICE).setAyahReadingBookmark(1, 18, 10, times = ClientTimes(updatedAt = T0 + 5_000))
+                syncUntilQuiescent(phone)
+
+                val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
+                assertEquals(18 to 10, slot.key to slot.verse, "lost=$lost")
+                assertConverged(ALICE, phone)
+            }
+            // The response received: it works. The response lost: nothing on the server shows the request arrived.
+            if (lost) {
+                knownIssue("#22", "A place the web sets again after a clear whose response was lost is cleared again", expect = failureMentions("lost=true")) { steps() }
+            } else {
+                steps()
+            }
+        }
     }
 }

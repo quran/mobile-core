@@ -59,7 +59,11 @@ class OutboxResolver(
                     store.put(type.name, SyncRow(item.localId, item.remoteId, base))
                 }
                 DELETE -> {
-                    if (!confirmed && remote.none { it is RemoteItem.Deleted && it.remoteId == item.remoteId }) continue
+                    val deleted = remote.any { it is RemoteItem.Deleted && it.remoteId == item.remoteId }
+                    // Created again after the outbox head: it was deleted in between, by this push or by another
+                    // device, and the later add stands either way.
+                    val recreated = remote.any { it is RemoteItem.Upsert && it.remoteId == item.remoteId && it.created }
+                    if (!confirmed && !deleted && !recreated) continue
                     store.remove(type.name, item.localId)
                     planner.forgetCoveredChildren(type, item.localId)
                 }

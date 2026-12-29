@@ -4,6 +4,7 @@ import com.quran.shared.persistence.input.ImportNote
 import com.quran.shared.persistence.input.PersistenceImportData
 import com.quran.shared.pipeline.integration.DeviceTimings
 import com.quran.shared.pipeline.integration.assertSucceeded
+import com.quran.shared.pipeline.integration.knownIssue
 import com.quran.shared.pipeline.integration.server.ClientTimes
 import com.quran.shared.pipeline.integration.syncScenario
 import kotlinx.coroutines.flow.first
@@ -350,5 +351,38 @@ class NoteScenariosTest {
         assertEquals(0, run.posts, "nothing pushed")
         assertEquals(listOf(synced), phone.data.notes.first(), "the note as it was, its time included")
         assertConverged(ALICE, phone)
+    }
+
+    /**
+     * The edit reached the server; only its response was lost. The web then deletes the edited note, so the delete is
+     * the last word (unlike NOTE-10, where the edit was never sent).
+     */
+    @Test
+    fun `NOTE-21 a web delete after this device's edit landed stays deleted, the response lost or not`() {
+        for (lost in listOf(false, true)) syncScenario {
+            val steps: suspend () -> Unit = {
+                val phone = device("phone", DeviceTimings(maximumRetries = 0))
+                assertSucceeded(phone.login(ALICE))
+                phone.data.addNote("Patience is light", 2, 153, 2, 153, at(0))
+                syncUntilQuiescent(phone)
+                phone.data.updateNote(phone.note("Patience is light").id, "Patience and prayer", at(1_000))
+                if (lost) server.faults.loseResponse { it.carries("NOTE", "UPDATE") }
+                assertEquals(listOf(if (lost) 504 else 200), phone.syncNow().postStatuses)
+                assertEquals(listOf("Patience and prayer"), server.state(ALICE).notes.map { it.body }, "the edit landed")
+
+                web(ALICE).deleteNote(server.state(ALICE).notes.single().id)
+                syncUntilQuiescent(phone)
+
+                assertEquals(emptyList(), server.state(ALICE).notes.map { it.body }, "lost=$lost")
+                assertEquals(emptyList(), phone.noteBodies(), "lost=$lost")
+                assertConverged(ALICE, phone)
+            }
+            // The response received: it works. The response lost: nothing on the server shows the request arrived.
+            if (lost) {
+                knownIssue("#22", "A note deleted on the web after an edit whose response was lost comes back", expect = failureMentions("lost=true")) { steps() }
+            } else {
+                steps()
+            }
+        }
     }
 }

@@ -103,15 +103,16 @@ class WebActor internal constructor(private val server: FakeSyncServer, val acco
         notes.upsertReadingBookmark(ReadingBookmarkWrite(slot, BookmarkLocation("page", page, null, mushafId), times = times))
     }
 
-    fun renameReadingBookmark(slot: Int, name: String?): String = write { account ->
+    /** [times] stands for the time the backend stamps the rename with; without it the slot keeps its client time. */
+    fun renameReadingBookmark(slot: Int, name: String?, times: ClientTimes = ClientTimes()): String = write { account ->
         val existing = account.readingBookmarks.values.firstOrNull { it.slot == slot }
         val normalized = name?.jsTrim()?.ifEmpty { null }
         if (existing == null) {
-            notes.upsertReadingBookmark(ReadingBookmarkWrite(slot, null, ReadingBookmarkWrite.Name(normalized)))
+            notes.upsertReadingBookmark(ReadingBookmarkWrite(slot, null, ReadingBookmarkWrite.Name(normalized), times = times))
         } else {
             val mushafId = if (account.keepsMushafId) existing.mushafId else existing.group?.let(::representativeMushafId)
             val location = existing.type?.let { BookmarkLocation(it, existing.key!!, existing.verse, mushafId) }
-            notes.replaceReadingBookmark(existing.id, ReadingBookmarkWrite(slot, location, ReadingBookmarkWrite.Name(normalized), existing.metadata))
+            notes.replaceReadingBookmark(existing.id, ReadingBookmarkWrite(slot, location, ReadingBookmarkWrite.Name(normalized), existing.metadata, times))
             existing.id
         }
     }

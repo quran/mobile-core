@@ -175,10 +175,13 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
         if (pending == null) return Placement(local, null)
         val saved = pending[local[SLOT].toString()] as? State ?: return null
         val source = saved["source"] as? State ?: return null
-        if (local[LOCATION.name] != source[LOCATION.name]) return null
-        // A rename while the push was pending travels with the bookmark.
-        val current = if (local[NAME.name] == saved["assignedName"]) source else {
-            source.with(NAME.name to local[NAME.name]!!, UPDATED_AT(clock(local)))
+        // A move or a rename while the push was pending travels with the bookmark.
+        var current = source
+        if (local[LOCATION.name] != source[LOCATION.name]) {
+            current = current.with(LOCATION.name to local[LOCATION.name]!!, UPDATED_AT(clock(local)))
+        }
+        if (local[NAME.name] != saved["assignedName"]) {
+            current = current.with(NAME.name to local[NAME.name]!!, UPDATED_AT(clock(local)))
         }
         return Placement(current, saved["spare"] as? State)
     }
@@ -206,8 +209,8 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
                 other.working?.let(::location)?.let { place.isRenderedAs(it) } == true
             }
             when {
-                spare == null -> item.working = withoutSpare(item, source, merger)
                 existing != null -> copyMissingName(existing, source)
+                spare == null -> item.working = withoutSpare(item, source, merger)
                 moved == null -> {
                     // With three slots there can be at most one move: two clashes leave one spare.
                     val destination = slots[spare] ?: MergeItem(null, null, null, null, null, null).also { items += it }
