@@ -299,4 +299,24 @@ class ReadingSessionScenariosTest {
         assertEquals(listOf("3:7"), server.state(ALICE).sessionVerses)
         assertConverged(ALICE, phone)
     }
+
+    /**
+     * One sync pushes the session, so its echo has not been pulled when the delete syncs. A server that stamped the
+     * session with a time of its own sends it back looking revisited; that is no visit from elsewhere.
+     */
+    @Test
+    fun `RS-16 a session deleted before its own push comes back stays deleted`() = syncScenario {
+        val (phone) = signedIn("phone")
+        phone.data.addReadingSession(18, 1, at(0))
+        assertSucceeded(phone.syncNow())
+        assertEquals(listOf("18:1"), server.state(ALICE).sessionVerses, "pushed")
+        server.account(ALICE).sessions.replaceAll { _, it -> it.copy(clientUpdatedAt = it.clientUpdatedAt + 60_000) }
+
+        phone.data.deleteReadingSession(18, 1)
+        syncUntilQuiescent(phone)
+
+        assertEquals(emptyList(), phone.sessionVerses(), "phone")
+        assertEquals(emptyList(), server.state(ALICE).sessionVerses, "server")
+        assertConverged(ALICE, phone)
+    }
 }
