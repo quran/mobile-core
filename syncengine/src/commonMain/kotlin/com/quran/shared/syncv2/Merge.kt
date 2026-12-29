@@ -9,6 +9,7 @@ import kotlinx.serialization.json.JsonObject
  * [localId] is null for a remote item this device has not seen yet.
  * [localEdit]: changed locally beyond `working != base` (a child changed locally, or revived after a delete).
  * [remoteChildEdit]: another device added or changed one of its children.
+ * [ownPush]: [remote] is this device's own push coming back (see [SyncStore.ownHead]), not another device's edit.
  */
 class MergeItem(
     var localId: Long?,
@@ -22,6 +23,7 @@ class MergeItem(
     val heldUntil: Long? = null,
     var localEdit: Boolean = false,
     var remoteChildEdit: Boolean = false,
+    var ownPush: Boolean = false,
     /** A remote item that must be deleted on the server though it never had a local row: stored as a tombstone. */
     var bindAsTombstone: Boolean = false
 )
@@ -71,8 +73,10 @@ class Merger(private val type: SyncType) {
                         item.base = remoteState
                     }
 
-                    // Deleted locally, edited remotely (or one of its children was): the edit wins.
-                    working == null -> if (remoteChanged || item.remoteChildEdit) {
+                    // Deleted locally, edited remotely (or one of its children was): the edit wins. This device's own
+                    // push coming back is no such edit, even when the server stored it with values of its own (the
+                    // times it sets), so the delete stands.
+                    working == null -> if ((remoteChanged && !item.ownPush) || item.remoteChildEdit) {
                         item.working = remoteState
                         item.base = remoteState
                     }

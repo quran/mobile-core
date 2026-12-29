@@ -102,6 +102,17 @@ class SyncStore(val database: SyncV2Database) {
             queries.metaSet(TOKEN, value.toString())
         }
 
+    /**
+     * The head the last acknowledged POST returned. A POST lands only at the head its GET returned, and the server
+     * applies one user's writes one at a time, so everything it logged after the [token] and up to this head is this
+     * device's own pushes and their side effects. The next GET brings them back; they are not another device's edits.
+     */
+    var ownHead: Long
+        get() = meta(OWN_HEAD)?.toLong() ?: 0L
+        set(value) {
+            queries.metaSet(OWN_HEAD, value.toString())
+        }
+
     var account: String?
         get() = meta(ACCOUNT)
         set(value) {
@@ -163,6 +174,7 @@ class SyncStore(val database: SyncV2Database) {
 
     companion object {
         private const val TOKEN = "token"
+        private const val OWN_HEAD = "own_head"
         private const val PENDING_LINKS = "pending_links"
         private val linksSerializer = MapSerializer(String.serializer(), JsonObject.serializer())
         private const val ACCOUNT = "account"

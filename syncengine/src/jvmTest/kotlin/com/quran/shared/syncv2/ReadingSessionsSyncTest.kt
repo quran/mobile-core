@@ -179,4 +179,21 @@ class ReadingSessionsSyncTest {
             assertEquals(remote.sessionVerses(), device.sessionVerses().toSet())
         }
     }
+
+    /** A server that stamps a session with a time of its own sends the push back looking revisited. That is no visit from elsewhere. */
+    @Test
+    fun `a session deleted before its own push comes back stays deleted`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            device.sessions.addSession(2, 255, t(0))
+            device.syncOk()
+            val stored = server.account(Device.ACCOUNT).sessions
+            stored.replaceAll { _, it -> it.copy(updatedAt = "2025-10-09T09:00:00Z") }
+            device.sessions.deleteSession(2, 255)
+
+            device.settle()
+
+            assertEquals(emptySet(), Remote(server).sessionVerses())
+            assertEquals(emptyList(), device.sessionVerses())
+        }
+    }
 }
