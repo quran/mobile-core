@@ -352,4 +352,38 @@ class NotesSyncTest {
             }
         }
     }
+
+    /** A server that stores a note with a time of its own sends the push back looking changed. That is no edit from elsewhere. */
+    @Test
+    fun `a note deleted before its own push comes back stays deleted`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            val note = device.addNote("Written and then deleted", "2:255", t(0))
+            device.syncOk()
+            val stored = server.account(Device.ACCOUNT).notes
+            stored.replaceAll { _, it -> it.copy(createdAt = "2025-10-09T09:00:00Z") }
+            device.notes.deleteNote(note)
+
+            device.settle()
+
+            assertEquals(emptyList(), Remote(server).noteBodies())
+            assertEquals(emptyList(), device.noteBodies())
+        }
+    }
+
+    /** Edit beats delete still holds for an edit made elsewhere after this device's push. */
+    @Test
+    fun `a note deleted here but edited on the web after its push comes back`() = FakeSyncServer().use { server ->
+        Device(server).use { device ->
+            val note = device.addNote("Written and then deleted", "2:255", t(0))
+            device.syncOk()
+            val remote = Remote(server)
+            remote.editNote(remote.noteIds().single(), "Edited on the web meanwhile")
+            device.notes.deleteNote(note)
+
+            device.settle()
+
+            assertEquals(listOf("Edited on the web meanwhile"), remote.noteBodies())
+            assertEquals(remote.noteBodies(), device.noteBodies())
+        }
+    }
 }

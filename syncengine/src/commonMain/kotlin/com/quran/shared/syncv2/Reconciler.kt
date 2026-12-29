@@ -21,8 +21,11 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
      */
     var pulled = 0
         private set
+    /** Remote items logged up to this head are this device's own pushes coming back (see [SyncStore.ownHead]). */
+    private var ownHead = 0L
 
     fun reconcile(entries: List<RemoteEntry>) {
+        ownHead = store.ownHead
         restoredParents.clear()
         recreatedParents.clear()
         val firstPull = !store.hasPulled
@@ -84,16 +87,18 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
                 store.remove(type.name, row.localId)
                 return@forEach
             }
+            val remoteItem = row.remoteId?.let(remote::get)
             items += MergeItem(
                 localId = row.localId,
                 remoteId = row.remoteId,
                 base = row.base,
                 working = state,
-                remote = row.remoteId?.let(remote::get),
+                remote = remoteItem,
                 original = state,
                 heldReason = row.heldReason,
                 heldState = row.heldState,
-                heldUntil = row.heldUntil
+                heldUntil = row.heldUntil,
+                ownPush = remoteItem is RemoteItem.Upsert && remoteItem.timestamp <= ownHead
             )
         }
         working.forEach { (localId, state) ->
@@ -193,7 +198,8 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
         children(type).flatMapTo(mutableSetOf()) { child ->
             val merger = Merger(child)
             child.fromRemote(entries, refs).filterIsInstance<RemoteItem.Upsert>()
-                .filter { !merger.same(it.state, store.rowByRemote(child.name, it.remoteId)?.base) }
+                // This device's own push of a child coming back is not another device's edit of the parent.
+                .filter { it.timestamp > ownHead && !merger.same(it.state, store.rowByRemote(child.name, it.remoteId)?.base) }
                 .mapNotNull { parentId(it.state, child.parent!!) }
         }
 
@@ -239,8 +245,9 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
     private fun write(type: SyncType, items: List<MergeItem>) {
         val restored = mutableSetOf<Long>()
         val merger = Merger(type)
-        // A local row linked into a remote one (localId gone, nothing to delete) is not a change.
-        pulled += items.count { (it.localId != null || it.working != null) && !merger.same(it.original, it.working) }
+        // A local row linked into a remote one (localId gone, nothing to delete) is not a change. Nor is this device's
+        // own push coming back, whatever values of its own the server stored it with.
+        pulled += items.count { (it.localId != null || it.working != null) && !it.ownPush && !merger.same(it.original, it.working) }
         items.forEach { item ->
             if (item.localId != null && item.original != null && item.working == null) type.delete(item.localId!!)
         }

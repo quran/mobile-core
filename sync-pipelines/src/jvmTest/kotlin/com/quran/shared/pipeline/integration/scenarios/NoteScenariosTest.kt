@@ -351,4 +351,24 @@ class NoteScenariosTest {
         assertEquals(listOf(synced), phone.data.notes.first(), "the note as it was, its time included")
         assertConverged(ALICE, phone)
     }
+
+    /**
+     * One sync pushes the note, so its echo has not been pulled when the delete syncs. A server that stored the note
+     * with a time of its own sends it back looking changed; that is no edit from elsewhere.
+     */
+    @Test
+    fun `NOTE-22 a note deleted before its own push comes back stays deleted`() = syncScenario {
+        val (phone) = signedIn("phone")
+        phone.data.addNote("Written and then deleted", 2, 255, 2, 255, at(0))
+        assertSucceeded(phone.syncNow())
+        assertEquals(listOf("Written and then deleted"), server.state(ALICE).notes.map { it.body }, "pushed")
+        server.account(ALICE).notes.replaceAll { _, it -> it.copy(clientCreatedAt = it.clientCreatedAt + 60_000) }
+
+        phone.data.deleteNote(phone.note("Written and then deleted").id)
+        syncUntilQuiescent(phone)
+
+        assertEquals(emptyList(), phone.noteBodies(), "phone")
+        assertEquals(emptyList(), server.state(ALICE).notes.map { it.body }, "server")
+        assertConverged(ALICE, phone)
+    }
 }

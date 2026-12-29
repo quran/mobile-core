@@ -136,6 +136,7 @@ class Pusher(
         generation.transaction {
             // Landing at this head proves no earlier POST at this head landed (it would have moved the head).
             store.outboxes = store.outboxes.filter { it.head != head }
+            store.ownHead = result.head
             if (settled) {
                 batch.forEachIndexed { index, planned -> settle(planned, result.mutations[index]) }
             } else {
