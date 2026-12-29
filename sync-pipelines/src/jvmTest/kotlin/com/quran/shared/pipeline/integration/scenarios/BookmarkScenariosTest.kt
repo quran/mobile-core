@@ -1,6 +1,7 @@
 package com.quran.shared.pipeline.integration.scenarios
 
 import com.quran.shared.persistence.model.AyahHighlightColor
+import com.quran.shared.pipeline.integration.DeviceTimings
 import com.quran.shared.pipeline.integration.SyncRun
 import com.quran.shared.pipeline.integration.assertSucceeded
 import com.quran.shared.pipeline.integration.server.ClientTimes
@@ -585,6 +586,29 @@ class BookmarkScenariosTest {
             (Json.parseToJsonElement(page.response!!).jsonObject["data"]!!.jsonObject["mutations"] as JsonArray).map { it as JsonObject }
         }
         return listOf(first.last(), second.first()).map { "${it.resource} ${it.type}" }
+    }
+
+    /** The removal reached the server; only its response was lost. The web then adds the same verse again. */
+    @Test
+    fun `BMK-25 a verse added again on the web survives this device's removal that landed, the response lost or not`() {
+        for (lost in listOf(false, true)) syncScenario {
+            val phone = device("phone", DeviceTimings(maximumRetries = 0))
+            assertSucceeded(phone.login(ALICE))
+            phone.data.addAyahBookmarkToCollection(phone.data.addCollection("Study").id, 2, 255)
+            syncUntilQuiescent(phone)
+            phone.removeFromCollection("Study", 2, 255)
+            if (lost) server.faults.loseResponse { it.carries("COLLECTION_BOOKMARK", "DELETE") }
+            assertEquals(listOf(if (lost) 504 else 200), phone.syncNow().postStatuses)
+            val study = server.state(ALICE).collectionNamed("Study")!!.id
+            assertEquals(emptySet(), server.state(ALICE).versesIn(study), "the removal landed")
+
+            web(ALICE).addToCollection(study, 2, 255)
+            syncUntilQuiescent(phone)
+
+            assertEquals(setOf("2:255"), server.state(ALICE).versesIn(study), "lost=$lost")
+            assertEquals(listOf("2:255"), phone.versesIn("Study"), "lost=$lost")
+            assertConverged(ALICE, phone)
+        }
     }
 
     private companion object {

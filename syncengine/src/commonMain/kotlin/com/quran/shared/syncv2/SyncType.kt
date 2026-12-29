@@ -20,7 +20,13 @@ sealed interface RemoteItem {
     val remoteId: String
     val timestamp: Long
 
-    data class Upsert(override val remoteId: String, val state: State, override val timestamp: Long) : RemoteItem
+    /** [created]: the server logged this entry as a creation, so an id this device already knew was deleted and added again. */
+    data class Upsert(
+        override val remoteId: String,
+        val state: State,
+        override val timestamp: Long,
+        val created: Boolean = false
+    ) : RemoteItem
     data class Deleted(override val remoteId: String, override val timestamp: Long) : RemoteItem
     /**
      * An entry the type skips ([reason]): its data can't be read, or it refers to a parent this device can't resolve.

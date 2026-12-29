@@ -96,7 +96,7 @@ class CollectionAyahsType(private val database: SyncV2Database, collections: Col
         }
         val memberships = entries.filter { it.resource == RESOURCE }
         val unlogged = unloggedFavorites(entries, memberships).mapNotNull { fromRemote(it, refs) }
-        return memberships.mapNotNull { fromRemote(it, refs) } + keepAddedAt(unlogged, refs)
+        return memberships.mapNotNull { fromRemote(it, refs, logged = true) } + keepAddedAt(unlogged, refs)
     }
 
     /**
@@ -145,7 +145,7 @@ class CollectionAyahsType(private val database: SyncV2Database, collections: Col
     private fun isAyah(bookmark: RemoteEntry) =
         (bookmark.data.string("bookmarkType") ?: bookmark.data.string("type")).equals("ayah", ignoreCase = true)
 
-    private fun fromRemote(entry: RemoteEntry, refs: Refs): RemoteItem? {
+    private fun fromRemote(entry: RemoteEntry, refs: Refs, logged: Boolean = false): RemoteItem? {
         val collectionId = entry.data.string("collectionId") ?: return null
         val bookmarkId = entry.data.string("bookmarkId") ?: return null
         val remoteId = "$collectionId-$bookmarkId"
@@ -162,7 +162,9 @@ class CollectionAyahsType(private val database: SyncV2Database, collections: Col
         return RemoteItem.Upsert(
             remoteId,
             stateOf(COLLECTION(collection), SURA(verse.sura.toInt()), AYAH(verse.ayah.toInt()), ADDED_AT(addedAt)),
-            entry.timestamp
+            entry.timestamp,
+            // An unlogged Favorites entry is always written as a CREATE, so only the server's own log counts.
+            created = logged && entry.type == "CREATE"
         )
     }
 
