@@ -21,9 +21,8 @@ enum class Mushaf(internal val serverMushaf: ServerMushaf) {
     INDOPAK_15_LINES(ServerMushaf.INDOPAK_15_LINES),
 
     /**
-     * The Shemerly print, 521 pages. Its pages are read by their server id ([ServerMushaf.SHEMERLY], 27), but production
-     * may not accept that id yet (quran/mobile-core#5), so for now a page is sent as the [MADANI_1440] page that holds
-     * its verses (`QCF_V2`, id 1) and read back like any other layout's.
+     * The Shemerly print, 521 pages: sent as the [MADANI_1440] page that holds its verses, because production may not
+     * accept the server's `SHEMERLY` (id 27) yet (quran/mobile-core#5).
      */
     SHEMERLY(ServerMushaf.QCF_V2),
 

@@ -26,8 +26,8 @@ class ReadingBookmarksSyncTest {
 
     /**
      * A slot sends the mushaf it carries, `mushafId` only. Today's backend keeps only the bookmark group and echoes
-     * its stand-in (5 for `verses_6236` and `pages_604`, 7, 6 and 27 for the IndoPak and Shemerly page groups), so a page
-     * set in mushaf 1 or 2 comes back as 5. The echo replaces the location and pushes nothing.
+     * its stand-in (5 for `verses_6236` and `pages_604`), so a page set in mushaf 1 or 2 comes back as 5. The echo
+     * replaces the location and pushes nothing.
      */
     @Test
     fun `a slot sends its mushaf and takes the server's echo without pushing again`() {

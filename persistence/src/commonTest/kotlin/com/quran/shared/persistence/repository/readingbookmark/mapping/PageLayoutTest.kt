@@ -25,9 +25,9 @@ class PageLayoutTest {
     }
 
     /**
-     * INDOPAK, unused, is added by hand as QCF_V2's pages, and SHEMERLY as its own (the bundle lacks both); the riwayat
-     * that number verses differently have no layout. Each app mushaf is sent as a server mushaf of its layout, except
-     * Shemerly, which is sent as 1440 pages until production accepts its id.
+     * INDOPAK (unused, read as QCF_V2's pages) and SHEMERLY are added by hand: the bundle lacks them. The riwayat that
+     * number verses differently have no layout. Each app mushaf is sent as a server mushaf of its layout, except
+     * Shemerly, sent as 1440 pages until production accepts its id.
      */
     @Test
     fun `each mushaf id has its layout`() {

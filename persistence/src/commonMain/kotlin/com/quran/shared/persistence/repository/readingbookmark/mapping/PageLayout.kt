@@ -18,10 +18,10 @@ internal enum class PageLayout(private val ranges: IntArray) {
 
     companion object {
         /**
-         * The layout a mushaf's pages are numbered in: the bundle's Hafs page groups, and the two it lacks, SHEMERLY and
-         * INDOPAK, which is unused and read as QCF_V2's pages (checked against the Quran.com API). Null for a mushaf
-         * [ServerMushaf] doesn't know and for the riwayat (WARSH, QALOUN, DOORI, SOUSI, BAZZI, QUMBUL): they number
-         * verses differently, so their pages don't map.
+         * The layout a mushaf's pages are numbered in: the bundle's Hafs page groups, SHEMERLY, and INDOPAK, which is
+         * unused and read as QCF_V2's pages (checked against the Quran.com API). Null for a mushaf [ServerMushaf]
+         * doesn't know and for the riwayat (WARSH, QALOUN, DOORI, SOUSI, BAZZI, QUMBUL): they number verses
+         * differently, so their pages don't map.
          */
         fun of(mushafId: Int): PageLayout? = ServerMushaf.fromId(mushafId)?.let { mushaf ->
             when (mushaf) {

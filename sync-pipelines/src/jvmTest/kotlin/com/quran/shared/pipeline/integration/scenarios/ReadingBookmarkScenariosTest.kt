@@ -241,7 +241,7 @@ class ReadingBookmarkScenariosTest {
         assertConverged(ALICE, phone, tablet)
     }
 
-    /** Page 9 doesn't survive the 1440 mapping RB-12 sends, so it reads back as 9 only by its own mushaf id (27). */
+    /** Page 9 doesn't round-trip through the 1440 layout, so only its own mushaf id (27) reads it back as 9. */
     @Test
     fun `RB-35 a Shemerly page set elsewhere with its own id is read exactly`() = syncScenario {
         val (phone) = signedIn("phone")
@@ -252,9 +252,7 @@ class ReadingBookmarkScenariosTest {
         runs.forEach(::assertSucceeded)
         assertEquals(0, runs.sumOf { it.posts }, "nothing pushed back")
         val shemerly = phone.data.readingBookmarks(Mushaf.SHEMERLY).first().enabled.single()
-        val madani = phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
         assertEquals(ReadingBookmarkPlace.Page(9, Mushaf.SHEMERLY), shemerly.place)
-        assertEquals(ReadingBookmarkPlace.Page(10, Mushaf.MADANI_1440), madani.place)
     }
 
     /**

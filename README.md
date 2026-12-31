@@ -364,11 +364,10 @@ mapping.
 - `Mushaf.MADANI_1405` and `Mushaf.MADANI_1440`, the 1405 and 1440 Madani prints, have pages 1 to 604.
 - `Mushaf.INDOPAK_15_LINES` has app pages 2 to 611: apps skip a cover page, so app page N is the
   server's page N - 1.
-- `Mushaf.SHEMERLY`, the Shemerly print, has pages 1 to 521. A page synced with its server id
+- `Mushaf.SHEMERLY`, the Shemerly print, has pages 1 to 521. A page saved with its server id
   (`mushafId` 27) reads exactly. Production may not accept that id yet (quran/mobile-core#5), so a
-  page set here is still stored and synced as the 1440 page holding its verses (`mushafId` 1) and
-  mapped back when read. Seven Shemerly pages (9, 364, 379, 422, 495, 500 and 516) read back as a
-  neighbouring page. Once production accepts 27, send `Mushaf.SHEMERLY` as it; apps don't change.
+  page set here is stored and synced as the 1440 page holding its verses (`mushafId` 1), and seven
+  pages (9, 364, 379, 422, 495, 500 and 516) read back as a neighbouring page.
 - `Mushaf.WARSH` and `Mushaf.QALOUN`, the Warsh and Qaloun riwayat, have pages 1 to 604. They number
   verses differently, so their pages are never mapped: a page is stored with its own `mushafId` (20
   or 22), reads unchanged in the same mushaf, and reads with a null `place` in any other.

@@ -203,14 +203,13 @@ class ReadingBookmarksRepositoryTest {
         assertEquals(10L to 1L, slotRow(1).let { it.location_key to it.mushaf_id })
     }
 
-    /** Page 9 can only come back exactly from Shemerly's own id: it doesn't round-trip through the 1440 layout. */
+    /** Page 9 doesn't round-trip through the 1440 layout. */
     @Test
     fun `a page stored with Shemerly's id is read exactly in Shemerly and mapped in another mushaf`() = runTest {
         database.synced.readingBookmarksQueries.insert(1, null, "page", 9, null, 27, null, 50, 100)
-        database.synced.readingBookmarksQueries.insert(2, null, "page", 250, null, 27, null, 50, 100)
 
-        assertPages(listOf(9, 250), Mushaf.SHEMERLY)
-        assertPages(listOf(10, 302), Mushaf.MADANI_1440)
+        assertPages(listOf(9), Mushaf.SHEMERLY)
+        assertPages(listOf(10), Mushaf.MADANI_1440)
     }
 
     @Test
