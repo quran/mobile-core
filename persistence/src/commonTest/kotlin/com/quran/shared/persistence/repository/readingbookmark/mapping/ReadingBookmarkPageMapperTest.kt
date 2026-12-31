@@ -41,7 +41,7 @@ class ReadingBookmarkPageMapperTest {
     }
 
     /**
-     * Shemerly pages are sent as 1440 pages until the server has a Shemerly mushaf, so these come back one page off.
+     * Shemerly pages are sent as 1440 pages until production accepts Shemerly's id, so these come back one page off.
      * Accepted: the Android app, which maps Shemerly through its 1440 layout by the same rule, gets the same pages.
      */
     @Test

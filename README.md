@@ -364,12 +364,10 @@ mapping.
 - `Mushaf.MADANI_1405` and `Mushaf.MADANI_1440`, the 1405 and 1440 Madani prints, have pages 1 to 604.
 - `Mushaf.INDOPAK_15_LINES` has app pages 2 to 611: apps skip a cover page, so app page N is the
   server's page N - 1.
-- `Mushaf.SHEMERLY`, the Shemerly print, has pages 1 to 521. The server has no Shemerly mushaf yet
-  (quran/mobile-sync#355), so a Shemerly page is stored and synced as the 1440 page holding its
-  verses (`mushafId` 1) and mapped back when read. Seven Shemerly pages (9, 364, 379, 422, 495, 500
-  and 516) read back as a neighbouring page. Once the server has a Shemerly id, add it to
-  `ServerMushaf` (521 pages), map it to the Shemerly layout in `PageLayout.of`, and send
-  `Mushaf.SHEMERLY` as it; apps don't change.
+- `Mushaf.SHEMERLY`, the Shemerly print, has pages 1 to 521. A page saved with its server id
+  (`mushafId` 27) reads exactly. Production may not accept that id yet (quran/mobile-core#5), so a
+  page set here is stored and synced as the 1440 page holding its verses (`mushafId` 1), and seven
+  pages (9, 364, 379, 422, 495, 500 and 516) read back as a neighbouring page.
 - `Mushaf.WARSH` and `Mushaf.QALOUN`, the Warsh and Qaloun riwayat, have pages 1 to 604. They number
   verses differently, so their pages are never mapped: a page is stored with its own `mushafId` (20
   or 22), reads unchanged in the same mushaf, and reads with a null `place` in any other.
@@ -570,8 +568,8 @@ To regenerate it from a newer bundle:
    ```
    `PageLayoutTest` checks the tables' page counts and coverage, `BundleMushafPageCountsTest` checks
    `ServerMushaf` against the bundle, and `ReadingBookmarkPageMapperTest` pins known mappings, so a
-   changed layout shows up as a failing test. Mushaf IDs the bundle lacks (such as `INDOPAK`, 3)
-   are mapped by hand in `PageLayout.of`.
+   changed layout shows up as a failing test. Mushaf IDs the bundle lacks (such as `INDOPAK`, 3,
+   and `SHEMERLY`, 27) are mapped by hand in `PageLayout.of`.
 
 The Shemerly layout comes from `scripts/data/shemerly-pages.json`: the `[sura, ayah]` each of its 521
 pages starts with, exported from the Android app's `ShemerlyDataSource` (`suraForPageArray` and
