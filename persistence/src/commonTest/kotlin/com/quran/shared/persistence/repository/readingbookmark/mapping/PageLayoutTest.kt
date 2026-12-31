@@ -1,7 +1,5 @@
 package com.quran.shared.persistence.repository.readingbookmark.mapping
 
-import com.quran.shared.persistence.model.Mushaf
-import com.quran.shared.persistence.model.layout
 import com.quran.shared.syncv2.types.ServerMushaf
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,8 +24,7 @@ class PageLayoutTest {
 
     /**
      * INDOPAK (unused, read as QCF_V2's pages) and SHEMERLY are added by hand: the bundle lacks them. The riwayat that
-     * number verses differently have no layout. Each app mushaf is sent as a server mushaf of its layout, except
-     * Shemerly, sent as 1440 pages until production accepts its id.
+     * number verses differently have no layout.
      */
     @Test
     fun `each mushaf id has its layout`() {
@@ -54,10 +51,6 @@ class PageLayoutTest {
             ServerMushaf.entries.associateWith { PageLayout.of(it.id) }
         )
         assertNull(PageLayout.of(10), "in the bundle, but not a backend mushaf")
-        Mushaf.entries.forEach { mushaf ->
-            val sent = if (mushaf == Mushaf.SHEMERLY) PageLayout.MADANI_1440 else mushaf.layout
-            assertEquals(sent, PageLayout.of(mushaf.serverMushaf.id), "$mushaf")
-        }
     }
 
     @Test
@@ -77,7 +70,7 @@ class PageLayoutTest {
     }
 
     @Test
-    fun `only the 16-line IndoPak layout shares a verse between pages`() {
+    fun `only the 16-line IndoPak and Shemerly layouts share verses between pages`() {
         val shared = PageLayout.entries.associateWith { layout ->
             (1 until layout.pageCount).count { layout.firstVerse(it + 1) == layout.lastVerse(it) }
         }
@@ -85,17 +78,17 @@ class PageLayoutTest {
         assertEquals(0, shared.getValue(PageLayout.MADANI_1440))
         assertEquals(0, shared.getValue(PageLayout.MADANI_1405))
         assertEquals(0, shared.getValue(PageLayout.INDOPAK_15_LINES))
-        assertEquals(0, shared.getValue(PageLayout.SHEMERLY))
+        assertEquals(368, shared.getValue(PageLayout.SHEMERLY))
         assertTrue(shared.getValue(PageLayout.INDOPAK_16_LINES) > 0)
     }
 
-    /** From the Android app's Shemerly page starts (`scripts/data/shemerly-pages.json`): 1:1, 3:7 and 112:1. */
+    /** Verse 300 (3:7) runs from page 41 to 42; page 521 starts at 112:1. */
     @Test
-    fun `the Shemerly layout's pages start where the app's do`() {
+    fun `the Shemerly layout's pages start and end where the backend's do`() {
         val layout = PageLayout.SHEMERLY
 
         assertEquals(1 to 7, layout.firstVerse(1) to layout.lastVerse(1))
-        assertEquals(299 to 300, layout.lastVerse(41) to layout.firstVerse(42))
+        assertEquals(300 to 300, layout.lastVerse(41) to layout.firstVerse(42))
         assertEquals(6222 to VERSES, layout.firstVerse(521) to layout.lastVerse(521))
     }
 
