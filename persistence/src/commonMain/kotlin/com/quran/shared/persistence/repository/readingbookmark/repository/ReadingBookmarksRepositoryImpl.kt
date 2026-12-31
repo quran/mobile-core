@@ -67,9 +67,9 @@ class ReadingBookmarksRepositoryImpl(
         page: Int,
         mushaf: Mushaf,
         timestamp: PlatformDateTime
-    ): ReadingBookmark = write(mushaf) {
-        val location = ReadingBookmarkPageMapper.serverLocation(page, mushaf, stored = store.get(slot)?.location())
-        store.setLocation(slot, location, timestamp.toEpochMillisecondsFromPlatform())
+    ): ReadingBookmark {
+        val location = ReadingBookmarkPageMapper.serverLocation(page, mushaf)
+        return write(mushaf) { store.setLocation(slot, location, timestamp.toEpochMillisecondsFromPlatform()) }
     }
 
     override suspend fun renameReadingBookmark(slot: ReadingBookmarkSlot, name: String?, mushaf: Mushaf): ReadingBookmark =
@@ -97,7 +97,7 @@ class ReadingBookmarksRepositoryImpl(
         requireServerTextLength(TextLengthField.READING_BOOKMARK_NAME, name)
         val location = when (place) {
             is ReadingBookmarkPlace.Ayah -> ReadingLocation.ayah(place.sura, place.ayah)
-            is ReadingBookmarkPlace.Page -> ReadingBookmarkPageMapper.serverLocation(place.page, place.mushaf, stored = null)
+            is ReadingBookmarkPlace.Page -> ReadingBookmarkPageMapper.serverLocation(place.page, place.mushaf)
             null -> null
         }
         return write((place as? ReadingBookmarkPlace.Page)?.mushaf) {

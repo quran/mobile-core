@@ -13,7 +13,6 @@ import com.quran.shared.persistence.model.isSystemCollectionName
 import com.quran.shared.persistence.repository.collection.CollectionStore
 import com.quran.shared.persistence.repository.note.NoteStore
 import com.quran.shared.persistence.repository.readingbookmark.ReadingBookmarkStore
-import com.quran.shared.persistence.repository.readingbookmark.location
 import com.quran.shared.persistence.repository.readingbookmark.mapping.ReadingBookmarkPageMapper
 import com.quran.shared.persistence.repository.readingsession.ReadingSessionStore
 import com.quran.shared.persistence.util.PlatformDateTime
@@ -253,9 +252,7 @@ internal class PersistenceImportMerger(
             val at = bookmark.lastUpdated.toEpochMillisecondsFromPlatform()
             val location = when (val place = bookmark.place) {
                 is ReadingBookmarkPlace.Ayah -> ReadingLocation.ayah(place.sura, place.ayah)
-                is ReadingBookmarkPlace.Page -> ReadingBookmarkPageMapper.serverLocationOrNull(
-                    place.page, place.mushaf, stored = readingBookmarkStore.get(bookmark.slot)?.location()
-                )
+                is ReadingBookmarkPlace.Page -> ReadingBookmarkPageMapper.serverLocationOrNull(place.page, place.mushaf)
             }
             if (location == null) {
                 logger.w { "Skipping an imported page reading bookmark outside its mushaf's pages" }

@@ -16,24 +16,21 @@ import kotlin.math.abs
 internal object ReadingBookmarkPageMapper {
 
     /** The location of [appPage] of [mushaf]; throws [IllegalArgumentException] for a page the mushaf doesn't have. */
-    fun serverLocation(appPage: Int, mushaf: Mushaf, stored: ReadingLocation?): ReadingLocation =
-        requireNotNull(serverLocationOrNull(appPage, mushaf, stored)) { "Page $appPage is outside $mushaf's pages ${mushaf.appPages}" }
+    fun serverLocation(appPage: Int, mushaf: Mushaf): ReadingLocation =
+        requireNotNull(serverLocationOrNull(appPage, mushaf)) { "Page $appPage is outside $mushaf's pages ${mushaf.appPages}" }
 
     /**
      * The location [appPage] of [mushaf] is sent as, or null for a page the mushaf doesn't have. A mushaf without a
      * layout (a riwayah) sends its page unchanged. A mushaf sent as a server mushaf of another layout
-     * ([Mushaf.SHEMERLY], until production accepts its id) sends the page of that layout holding its verses, unless
-     * [stored], the slot's location, already is this page by the mushaf's own id: that is kept, as the mapped page can
-     * read back as a neighbour.
+     * ([Mushaf.SHEMERLY], until production accepts its id) sends the page of that layout holding its verses.
      */
-    fun serverLocationOrNull(appPage: Int, mushaf: Mushaf, stored: ReadingLocation?): ReadingLocation? {
+    fun serverLocationOrNull(appPage: Int, mushaf: Mushaf): ReadingLocation? {
         if (appPage !in mushaf.appPages) return null
         val page = mushaf.toServerPage(appPage)
         val layout = mushaf.layout ?: return ReadingLocation.page(page, mushaf.serverMushaf)
         val serverLayout = checkNotNull(PageLayout.of(mushaf.serverMushaf.id)) { "$mushaf is sent as ${mushaf.serverMushaf}, which has no layout" }
-        if (layout == serverLayout) return ReadingLocation.page(page, mushaf.serverMushaf)
-        if (stored?.type == "page" && stored.key == page && PageLayout.of(stored.mushafId) == layout) return stored
-        return ReadingLocation.page(mapPage(page, layout, serverLayout), mushaf.serverMushaf)
+        val serverPage = if (layout == serverLayout) page else mapPage(page, layout, serverLayout)
+        return ReadingLocation.page(serverPage, mushaf.serverMushaf)
     }
 
     /**
