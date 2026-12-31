@@ -1,5 +1,8 @@
 package com.quran.shared.persistence.repository.readingbookmark.mapping
 
+import com.quran.shared.persistence.model.Mushaf
+import com.quran.shared.syncv2.types.ReadingLocation
+import com.quran.shared.syncv2.types.ServerMushaf
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -40,17 +43,14 @@ class ReadingBookmarkPageMapperTest {
         assertEquals(610, map(521, PageLayout.SHEMERLY, PageLayout.INDOPAK_15_LINES))
     }
 
-    /**
-     * Shemerly pages are sent as 1440 pages until production accepts Shemerly's id, so these come back one page off.
-     * Accepted: the Android app, which maps Shemerly through its 1440 layout by the same rule, gets the same pages.
-     */
     @Test
-    fun `only seven Shemerly pages don't round-trip through the 1440 layout`() {
-        val changed = (1..PageLayout.SHEMERLY.pageCount)
-            .associateWith { map(map(it, PageLayout.SHEMERLY, PageLayout.MADANI_1440), PageLayout.MADANI_1440, PageLayout.SHEMERLY) }
-            .filter { (page, back) -> page != back }
+    fun `every Shemerly page is sent as it is and read back exactly`() {
+        (1..521).forEach { page ->
+            val sent = ReadingBookmarkPageMapper.serverLocation(page, Mushaf.SHEMERLY)
 
-        assertEquals(mapOf(9 to 10, 364 to 363, 379 to 380, 422 to 423, 495 to 494, 500 to 501, 516 to 517), changed)
+            assertEquals(ReadingLocation.page(page, ServerMushaf.SHEMERLY), sent)
+            assertEquals(page, ReadingBookmarkPageMapper.appPage(sent, Mushaf.SHEMERLY))
+        }
     }
 
     private fun map(page: Int, source: PageLayout, target: PageLayout) = ReadingBookmarkPageMapper.mapPage(page, source, target)

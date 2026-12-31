@@ -21,10 +21,10 @@ enum class Mushaf(internal val serverMushaf: ServerMushaf) {
     INDOPAK_15_LINES(ServerMushaf.INDOPAK_15_LINES),
 
     /**
-     * The Shemerly print, 521 pages: sent as the [MADANI_1440] page that holds its verses, because production may not
-     * accept the server's `SHEMERLY` (id 27) yet (quran/mobile-core#5).
+     * The Shemerly print, 521 pages: sent as the server's `SHEMERLY` (id 27). Earlier versions sent a page as the
+     * [MADANI_1440] page that holds its verses, so a bookmark they saved can read one page off.
      */
-    SHEMERLY(ServerMushaf.QCF_V2),
+    SHEMERLY(ServerMushaf.SHEMERLY),
 
     /**
      * The Warsh riwayah, 604 pages: stored as the server's `WARSH` (id 20). Its pages map to no other mushaf: locally a
@@ -39,18 +39,11 @@ enum class Mushaf(internal val serverMushaf: ServerMushaf) {
 }
 
 /** The layout this mushaf's pages are numbered in; null for the riwayat, whose pages don't map. */
-internal val Mushaf.layout: PageLayout?
-    get() = when (this) {
-        Mushaf.MADANI_1405 -> PageLayout.MADANI_1405
-        Mushaf.MADANI_1440 -> PageLayout.MADANI_1440
-        Mushaf.INDOPAK_15_LINES -> PageLayout.INDOPAK_15_LINES
-        Mushaf.SHEMERLY -> PageLayout.SHEMERLY
-        Mushaf.WARSH, Mushaf.QALOUN -> null
-    }
+internal val Mushaf.layout: PageLayout? get() = PageLayout.of(serverMushaf.id)
 
 private val Mushaf.appPageOffset: Int get() = if (this == Mushaf.INDOPAK_15_LINES) 1 else 0
 
-internal val Mushaf.appPages: IntRange get() = (1 + appPageOffset)..((layout?.pageCount ?: serverMushaf.pageCount) + appPageOffset)
+internal val Mushaf.appPages: IntRange get() = (1 + appPageOffset)..(serverMushaf.pageCount + appPageOffset)
 
 internal fun Mushaf.toServerPage(appPage: Int): Int = appPage - appPageOffset
 

@@ -214,13 +214,8 @@ class ReadingBookmarkScenariosTest {
         assertEquals(ReadingBookmarkPlace.Page(590, Mushaf.INDOPAK_15_LINES), indoPak.place, "read from the 1440 layout")
     }
 
-    /**
-     * Production may not accept Shemerly's id yet, so a page is sent as the 1440 page with its verses (mushaf 1).
-     * Today's backend echoes it as its `pages_604` stand-in (5, the same layout), which pushes nothing back, and both
-     * devices read it in Shemerly as the page it was set on.
-     */
     @Test
-    fun `RB-12 a Shemerly page syncs as its 1440 page and converges on the stand-in echo`() = syncScenario {
+    fun `RB-12 a Shemerly page syncs with its own mushaf id and reads exactly on the other device`() = syncScenario {
         val (phone, tablet) = signedIn("phone", "tablet")
 
         phone.data.setPageReadingBookmark(ReadingBookmarkSlot.ORANGE, 250, Mushaf.SHEMERLY)
@@ -229,19 +224,18 @@ class ReadingBookmarkScenariosTest {
         runs.forEach(::assertSucceeded)
         assertEquals(1, runs.sumOf { it.posts }, "only the set; its echo pushed nothing")
         val sent = runs.first().accepted.of("READING_BOOKMARK").single()
-        assertEquals("302" to "1", sent.data("key") to sent.data("mushafId"))
+        assertEquals("250" to "27", sent.data("key") to sent.data("mushafId"))
         val slot = server.state(ALICE).readingBookmarks.single { it.slot == 2 }
-        assertEquals("pages_604" to 302, slot.group to slot.key)
+        assertEquals("pages_521" to 250, slot.group to slot.key)
         listOf(phone, tablet).forEach { device ->
             val shemerly = device.data.readingBookmarks(Mushaf.SHEMERLY).first().enabled.single()
             assertEquals(ReadingBookmarkPlace.Page(250, Mushaf.SHEMERLY), shemerly.place, device.name)
+            val madani = device.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
+            assertEquals(ReadingBookmarkPlace.Page(302, Mushaf.MADANI_1440), madani.place, device.name)
         }
-        val madani = tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
-        assertEquals(ReadingBookmarkPlace.Page(302, Mushaf.MADANI_1440), madani.place)
-        assertConverged(ALICE, phone, tablet)
     }
 
-    /** Page 9 doesn't round-trip through the 1440 layout, so only its own mushaf id (27) reads it back as 9. */
+    /** Pages 9 and 10 both map to 1440 page 10, so only Shemerly's own mushaf id (27) tells them apart. */
     @Test
     fun `RB-35 a Shemerly page set elsewhere with its own id is read exactly`() = syncScenario {
         val (phone) = signedIn("phone")

@@ -181,35 +181,25 @@ class ReadingBookmarksRepositoryTest {
         assertPages(listOf(590, 591), Mushaf.INDOPAK_15_LINES, "app pages: server pages 589 and 590")
     }
 
-    /** Production may not accept Shemerly's id yet, so a page is stored and sent as the 1440 page with its verses. */
     @Test
-    fun `a Shemerly page is stored as the 1440 page with its verses and read in each mushaf`() = runTest {
+    fun `a Shemerly page is stored as it is and read in each mushaf`() = runTest {
         val set = repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 250, Mushaf.SHEMERLY, at(100))
         repository.setPageReadingBookmark(ReadingBookmarkSlot.ORANGE, 300, Mushaf.MADANI_1440, at(100))
 
         assertEquals(ReadingBookmarkPlace.Page(250, Mushaf.SHEMERLY), set.place)
-        assertEquals(listOf(302L to 1L, 300L to 1L), rows().map { it.location_key to it.mushaf_id })
+        assertEquals(listOf(250L to 27L, 300L to 1L), rows().map { it.location_key to it.mushaf_id })
         assertPages(listOf(250, 248), Mushaf.SHEMERLY)
         assertPages(listOf(302, 300), Mushaf.MADANI_1440)
         assertPages(listOf(303, 301), Mushaf.INDOPAK_15_LINES)
     }
 
-    /** One of the seven Shemerly pages that don't round-trip through the 1440 layout (ReadingBookmarkPageMapperTest). */
+    /** Earlier versions stored Shemerly pages 250 and 165 as 1440 pages 302 and 203; the second reads one page off. */
     @Test
-    fun `a Shemerly page without its own 1440 page reads back as its neighbour`() = runTest {
-        val set = repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 9, Mushaf.SHEMERLY, at(100))
+    fun `a Shemerly page an earlier version stored as its 1440 page still reads in Shemerly`() = runTest {
+        database.synced.readingBookmarksQueries.insert(1, null, "page", 302, null, 1, null, 50, 100)
+        database.synced.readingBookmarksQueries.insert(2, null, "page", 203, null, 1, null, 50, 100)
 
-        assertEquals(ReadingBookmarkPlace.Page(10, Mushaf.SHEMERLY), set.place)
-        assertEquals(10L to 1L, slotRow(1).let { it.location_key to it.mushaf_id })
-    }
-
-    /** Page 9 doesn't round-trip through the 1440 layout. */
-    @Test
-    fun `a page stored with Shemerly's id is read exactly in Shemerly and mapped in another mushaf`() = runTest {
-        database.synced.readingBookmarksQueries.insert(1, null, "page", 9, null, 27, null, 50, 100)
-
-        assertPages(listOf(9), Mushaf.SHEMERLY)
-        assertPages(listOf(10), Mushaf.MADANI_1440)
+        assertPages(listOf(250, 164), Mushaf.SHEMERLY)
     }
 
     @Test
