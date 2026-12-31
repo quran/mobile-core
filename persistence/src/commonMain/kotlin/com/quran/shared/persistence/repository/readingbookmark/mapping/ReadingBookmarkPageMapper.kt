@@ -22,7 +22,7 @@ internal object ReadingBookmarkPageMapper {
     /**
      * The location [appPage] of [mushaf] is sent as, or null for a page the mushaf doesn't have. A mushaf without a
      * layout (a riwayah) sends its page unchanged. A mushaf sent as a server mushaf of another layout
-     * ([Mushaf.SHEMERLY], until the server has its own) sends the page of that layout holding its verses.
+     * ([Mushaf.SHEMERLY], until production accepts its id) sends the page of that layout holding its verses.
      */
     fun serverLocationOrNull(appPage: Int, mushaf: Mushaf): ReadingLocation? {
         if (appPage !in mushaf.appPages) return null

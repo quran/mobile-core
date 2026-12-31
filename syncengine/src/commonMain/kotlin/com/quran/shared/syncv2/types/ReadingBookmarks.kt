@@ -64,6 +64,7 @@ data class ReadingLocation private constructor(
         private fun groupStandIn(group: String?): ServerMushaf = when (group) {
             "pages_610" -> ServerMushaf.INDOPAK_15_LINES
             "pages_548" -> ServerMushaf.INDOPAK_16_LINES
+            "pages_521" -> ServerMushaf.SHEMERLY
             else -> ServerMushaf.KFGQPC_HAFS
         }
 

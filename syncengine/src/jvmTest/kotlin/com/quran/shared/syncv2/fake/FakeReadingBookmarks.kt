@@ -12,7 +12,7 @@ import kotlinx.serialization.json.contentOrNull
  * - CREATE upserts by slot; UPDATE replaces the slot's state (404 for a missing row, 422 for another slot);
  *   DELETE clears the location and resets the client timestamps.
  * - The location's mushaf is `mushafId`, required for a placed slot; Joi rejects `mushaf` like any unknown key. A page
- *   must fit in the group the mushaf picks (604, 610 or 548 pages). GET renders the group's stand-in mushaf, or the
+ *   must fit in the group the mushaf picks (604, 610, 548 or 521 pages). GET renders the group's stand-in mushaf, or the
  *   written one with [FakeAccount.keepsMushafId].
  *   A cleared slot must send every location field as null.
  * - Slot 1 is projected onto the legacy BOOKMARK `isReading` flag (`projectLegacySlotOne`): the bookmark at its
@@ -121,6 +121,7 @@ class FakeReadingBookmarks(private val account: FakeAccount) {
         "page" -> when (mushafId) {
             7 -> "pages_548"
             6 -> "pages_610"
+            27 -> "pages_521"
             else -> "pages_604"
         }
         else -> "default"
@@ -138,8 +139,8 @@ class FakeReadingBookmarks(private val account: FakeAccount) {
     private fun invalid(message: String) = HttpError(422, "ValidationError", message)
 
     companion object {
-        /** The backend's `Mushaf` enum. */
-        private val MUSHAFS = setOf(1, 2, 3, 4, 5, 6, 7, 11, 19)
+        /** The backend's `Mushaf` enum, with 27 (Shemerly) from quran.com-users-backend#2084. */
+        private val MUSHAFS = setOf(1, 2, 3, 4, 5, 6, 7, 11, 19, 27)
         private val LOCATION_KEYS = setOf("mushafId", "type", "group", "key", "verseNumber")
 
         /** `collapseReadingBookmarkCreates`: the request indices the server applies. */

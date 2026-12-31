@@ -3,8 +3,8 @@ package com.quran.shared.syncv2.types
 /**
  * The server's mushafs. Names and ids follow the backend's `Mushaf` enum (quran.com-users-backend
  * `packages/types/src/preferences/Mushaf.ts`), with one of its spellings where it has aliases. Ids 20 to 26 are on the
- * upcoming backend (its `mapping-v2`/`testing` branch); backend `main` stops at 19. [pageCount] is the pages the server
- * accepts for the mushaf (`PAGES_MUSHAF_MAP`).
+ * upcoming backend (its `mapping-v2`/`testing` branch) and [SHEMERLY] is on pre-live; backend `main` stops at 19 until
+ * quran.com-users-backend#2084 merges. [pageCount] is the pages the server accepts for the mushaf (`PAGES_MUSHAF_MAP`).
  *
  * Quran.com names a mushaf after the font or text it is rendered with, not its page layout. KFGQPC is the King Fahd
  * Glorious Qur'an Printing Complex (Madinah), which prints the Madani mushaf; QCF (Quran Complex Fonts) are the
@@ -60,7 +60,10 @@ enum class ServerMushaf(val id: Int, val pageCount: Int) {
     BAZZI(25, 604),
 
     /** The Qumbul riwayah, paged like [QCF_V2] (checked against the Quran.com API: the mapping bundle lacks it). */
-    QUMBUL(26, 604);
+    QUMBUL(26, 604),
+
+    /** The Shemerly print, 521 pages. It numbers verses like the other Hafs mushafs. */
+    SHEMERLY(27, 521);
 
     companion object {
         /** The mushaf with [id], or null for an id the backend doesn't have. */

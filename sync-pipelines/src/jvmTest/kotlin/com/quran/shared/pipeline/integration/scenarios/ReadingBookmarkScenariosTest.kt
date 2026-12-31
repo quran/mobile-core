@@ -215,7 +215,7 @@ class ReadingBookmarkScenariosTest {
     }
 
     /**
-     * The server has no Shemerly mushaf yet, so a Shemerly page is sent as the 1440 page with its verses (mushaf 1).
+     * Production may not accept Shemerly's id yet, so a page is sent as the 1440 page with its verses (mushaf 1).
      * Today's backend echoes it as its `pages_604` stand-in (5, the same layout), which pushes nothing back, and both
      * devices read it in Shemerly as the page it was set on.
      */
@@ -239,6 +239,22 @@ class ReadingBookmarkScenariosTest {
         val madani = tablet.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
         assertEquals(ReadingBookmarkPlace.Page(302, Mushaf.MADANI_1440), madani.place)
         assertConverged(ALICE, phone, tablet)
+    }
+
+    /** Page 9 doesn't survive the 1440 mapping RB-12 sends, so it reads back as 9 only by its own mushaf id (27). */
+    @Test
+    fun `RB-35 a Shemerly page set elsewhere with its own id is read exactly`() = syncScenario {
+        val (phone) = signedIn("phone")
+
+        web(ALICE).setPageReadingBookmark(1, 9, mushafId = 27)
+        val runs = listOf(phone.syncNow(), phone.syncNow())
+
+        runs.forEach(::assertSucceeded)
+        assertEquals(0, runs.sumOf { it.posts }, "nothing pushed back")
+        val shemerly = phone.data.readingBookmarks(Mushaf.SHEMERLY).first().enabled.single()
+        val madani = phone.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
+        assertEquals(ReadingBookmarkPlace.Page(9, Mushaf.SHEMERLY), shemerly.place)
+        assertEquals(ReadingBookmarkPlace.Page(10, Mushaf.MADANI_1440), madani.place)
     }
 
     /**

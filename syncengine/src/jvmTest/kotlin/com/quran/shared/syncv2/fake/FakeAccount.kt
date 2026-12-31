@@ -185,10 +185,11 @@ class FakeAccount(
     /** The backend reading bookmarks will need: GET returns a slot's written `mushafId`, not its group's stand-in. */
     @Volatile var keepsMushafId = false
 
-    /** `getRepresentativeMushafIdForGroup`: 7 and 6 for the IndoPak page groups, 5 (KFGQPC Hafs) for every other. */
+    /** `getRepresentativeMushafIdForGroup`: 7, 6 and 27 for the IndoPak and Shemerly page groups, 5 for every other. */
     private fun representativeMushaf(group: String) = when (group) {
         "pages_548" -> 7
         "pages_610" -> 6
+        "pages_521" -> 27
         "pages_604" -> pages604StandIn
         else -> 5
     }

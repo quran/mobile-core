@@ -61,12 +61,14 @@ class ReadingBookmarksTypeTest {
             page("rb3", key = 300, mushafId = null, group = "pages_548"),
             page("rb4", key = 300, mushafId = null, group = "pages_610"),
             page("rb5", key = 300, mushafId = null, group = "pages_604"),
-            page("rb6", key = 300, mushafId = null, group = null)
+            page("rb6", key = 300, mushafId = null, group = null),
+            page("rb7", key = 300, mushafId = 27, group = "pages_521"),
+            page("rb8", key = 300, mushafId = null, group = "pages_521")
         )
 
         val locations = type.fromRemote(pages, refs).map { ReadingBookmarksType.toBookmark(0, assertIs<RemoteItem.Upsert>(it).state).location }
 
-        assertEquals(listOf(2, 6, 7, 6, 5, 5), locations.map { it!!.mushafId })
+        assertEquals(listOf(2, 6, 7, 6, 5, 5, 27, 27), locations.map { it!!.mushafId })
     }
 
     /** 15 isn't a backend mushaf this library knows: the page is kept, and a rename sends it back unchanged. */
@@ -99,7 +101,9 @@ class ReadingBookmarksTypeTest {
 
         assertNull(validate(ReadingLocation.page(548, ServerMushaf.INDOPAK_16_LINES)))
         assertNull(validate(ReadingLocation.page(610, ServerMushaf.INDOPAK_15_LINES)))
+        assertNull(validate(ReadingLocation.page(521, ServerMushaf.SHEMERLY)))
         assertEquals("INVALID_PAGE", validate(ReadingLocation.page(549, ServerMushaf.INDOPAK_16_LINES)))
+        assertEquals("INVALID_PAGE", validate(ReadingLocation.page(522, ServerMushaf.SHEMERLY)))
         assertEquals("INVALID_PAGE", validate(ReadingLocation.page(605, ServerMushaf.QCF_V1)))
         assertEquals("INVALID_PAGE", validate(ReadingLocation.page(0, ServerMushaf.QCF_V2)))
     }

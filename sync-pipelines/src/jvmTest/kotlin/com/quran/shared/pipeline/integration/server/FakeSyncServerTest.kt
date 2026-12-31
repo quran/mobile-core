@@ -118,10 +118,15 @@ class FakeSyncServerTest {
 
         assertEquals(422, post(head, mutation("READING_BOOKMARK", "CREATE", data = """{$slot,"key":549,"mushafId":7}""")).statusCode())
         assertEquals(422, post(head, mutation("READING_BOOKMARK", "CREATE", data = """{$slot,"key":605,"mushafId":1}""")).statusCode())
-        assertEquals(200, post(head, mutation("READING_BOOKMARK", "CREATE", data = """{$slot,"key":610,"mushafId":6}""")).statusCode())
+        assertEquals(422, post(head, mutation("READING_BOOKMARK", "CREATE", data = """{$slot,"key":522,"mushafId":27}""")).statusCode())
 
-        val entry = get(since = 0).single { it.str("resource") == "READING_BOOKMARK" }["data"]!!.jsonObject
-        assertEquals(listOf("pages_610", "6", "610"), listOf(entry.str("group"), entry.str("mushafId"), entry.str("key")))
+        listOf(Triple("pages_610", 6, 610), Triple("pages_521", 27, 521)).forEach { (group, mushafId, page) ->
+            val data = """{$slot,"key":$page,"mushafId":$mushafId}"""
+            assertEquals(200, post(server.head(ALICE), mutation("READING_BOOKMARK", "CREATE", data = data)).statusCode())
+
+            val entry = get(since = 0).single { it.str("resource") == "READING_BOOKMARK" }["data"]!!.jsonObject
+            assertEquals(listOf(group, "$mushafId", "$page"), listOf(entry.str("group"), entry.str("mushafId"), entry.str("key")))
+        }
     }
 
     @Test
