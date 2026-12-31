@@ -364,9 +364,8 @@ mapping.
 - `Mushaf.MADANI_1405` and `Mushaf.MADANI_1440`, the 1405 and 1440 Madani prints, have pages 1 to 604.
 - `Mushaf.INDOPAK_15_LINES` has app pages 2 to 611: apps skip a cover page, so app page N is the
   server's page N - 1.
-- `Mushaf.SHEMERLY`, the Shemerly print, has pages 1 to 521, stored and synced with its own
-  `mushafId`, 27. Earlier versions saved a page as the 1440 page holding its verses (`mushafId` 1);
-  such a bookmark still reads in Shemerly, for some pages one page off.
+- `Mushaf.SHEMERLY`, the Shemerly print, has pages 1 to 521. A bookmark an earlier version saved
+  as the 1440 page holding its verses (`mushafId` 1) can read one page off.
 - `Mushaf.WARSH` and `Mushaf.QALOUN`, the Warsh and Qaloun riwayat, have pages 1 to 604. They number
   verses differently, so their pages are never mapped: a page is stored with its own `mushafId` (20
   or 22), reads unchanged in the same mushaf, and reads with a null `place` in any other.
@@ -571,10 +570,9 @@ To regenerate it from a newer bundle:
    and `SHEMERLY`, 27) are mapped by hand in `PageLayout.of`.
 
 The Shemerly layout comes from `scripts/data/shemerly-pages.json`: the `[sura, ayah]` each of its 521
-pages starts and ends with, copied from the backend's table (the file records the source repository,
-path and commit). A verse that runs across a page break is on both pages. The generator checks the
-layout like the bundle's. To update it, replace `pageStarts`, `pageEnds` and `source` in that file and
-run the generator as above.
+pages starts and ends with, copied from the backend's table. A verse that runs across a page break is
+on both pages. To update it, replace `pageStarts`, `pageEnds` and `source` in that file and run the
+generator as above.
 
 ### Releases
 

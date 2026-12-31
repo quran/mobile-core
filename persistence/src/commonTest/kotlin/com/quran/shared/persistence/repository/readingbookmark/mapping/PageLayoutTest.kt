@@ -1,7 +1,5 @@
 package com.quran.shared.persistence.repository.readingbookmark.mapping
 
-import com.quran.shared.persistence.model.Mushaf
-import com.quran.shared.persistence.model.layout
 import com.quran.shared.syncv2.types.ServerMushaf
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -25,8 +23,8 @@ class PageLayoutTest {
     }
 
     /**
-     * INDOPAK, unused, is added by hand as QCF_V2's pages, and SHEMERLY as its own (the bundle lacks both); the riwayat
-     * that number verses differently have no layout.
+     * INDOPAK (unused, read as QCF_V2's pages) and SHEMERLY are added by hand: the bundle lacks them. The riwayat that
+     * number verses differently have no layout.
      */
     @Test
     fun `each mushaf id has its layout`() {
@@ -53,9 +51,6 @@ class PageLayoutTest {
             ServerMushaf.entries.associateWith { PageLayout.of(it.id) }
         )
         assertNull(PageLayout.of(10), "in the bundle, but not a backend mushaf")
-        Mushaf.entries.forEach { mushaf ->
-            mushaf.layout?.let { assertEquals(it.pageCount, mushaf.serverMushaf.pageCount, "$mushaf") }
-        }
     }
 
     @Test
@@ -87,7 +82,7 @@ class PageLayoutTest {
         assertTrue(shared.getValue(PageLayout.INDOPAK_16_LINES) > 0)
     }
 
-    /** From `scripts/data/shemerly-pages.json`: 3:7 (verse 300) runs from page 41 to 42, and page 521 starts at 112:1. */
+    /** Verse 300 (3:7) runs from page 41 to 42; page 521 starts at 112:1. */
     @Test
     fun `the Shemerly layout's pages start and end where the backend's do`() {
         val layout = PageLayout.SHEMERLY

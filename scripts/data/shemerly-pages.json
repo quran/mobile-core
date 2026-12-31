@@ -1,5 +1,5 @@
 {
-  "description": "Shemerly mushaf (521 pages, Hafs): the [sura, ayah] each page starts and ends with, page 1 first. A verse that runs across a page break ends one page and starts the next.",
+  "description": "Shemerly mushaf (521 pages, Hafs): the [sura, ayah] each page starts and ends with, page 1 first.",
   "source": {
     "repository": "https://github.com/quran/quran.com-users-backend",
     "path": "apps/api/src/services/shemerly-page-starts.json",

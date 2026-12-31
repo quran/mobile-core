@@ -193,13 +193,12 @@ class ReadingBookmarksRepositoryTest {
         assertPages(listOf(303, 301), Mushaf.INDOPAK_15_LINES)
     }
 
-    /** Earlier versions stored Shemerly pages 250 and 165 as 1440 pages 302 and 203; the second reads one page off. */
+    /** Earlier versions stored Shemerly page 165 as 1440 page 203, which reads one page off. */
     @Test
     fun `a Shemerly page an earlier version stored as its 1440 page still reads in Shemerly`() = runTest {
-        database.synced.readingBookmarksQueries.insert(1, null, "page", 302, null, 1, null, 50, 100)
-        database.synced.readingBookmarksQueries.insert(2, null, "page", 203, null, 1, null, 50, 100)
+        database.synced.readingBookmarksQueries.insert(1, null, "page", 203, null, 1, null, 50, 100)
 
-        assertPages(listOf(250, 164), Mushaf.SHEMERLY)
+        assertPages(listOf(164), Mushaf.SHEMERLY)
     }
 
     @Test

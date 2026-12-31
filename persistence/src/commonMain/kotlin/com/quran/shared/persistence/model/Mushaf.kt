@@ -21,8 +21,8 @@ enum class Mushaf(internal val serverMushaf: ServerMushaf) {
     INDOPAK_15_LINES(ServerMushaf.INDOPAK_15_LINES),
 
     /**
-     * The Shemerly print, 521 pages: sent as the server's `SHEMERLY` (id 27). Earlier versions sent a page as the
-     * [MADANI_1440] page that holds its verses, so a bookmark they saved can read one page off.
+     * The Shemerly print, 521 pages: sent as the server's `SHEMERLY` (id 27). A bookmark an earlier version saved as
+     * the [MADANI_1440] page holding its verses can read one page off.
      */
     SHEMERLY(ServerMushaf.SHEMERLY),
 

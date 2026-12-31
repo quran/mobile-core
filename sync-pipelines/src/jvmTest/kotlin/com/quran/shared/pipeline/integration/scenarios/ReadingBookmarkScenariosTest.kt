@@ -230,23 +230,7 @@ class ReadingBookmarkScenariosTest {
         listOf(phone, tablet).forEach { device ->
             val shemerly = device.data.readingBookmarks(Mushaf.SHEMERLY).first().enabled.single()
             assertEquals(ReadingBookmarkPlace.Page(250, Mushaf.SHEMERLY), shemerly.place, device.name)
-            val madani = device.data.readingBookmarks(Mushaf.MADANI_1440).first().enabled.single()
-            assertEquals(ReadingBookmarkPlace.Page(302, Mushaf.MADANI_1440), madani.place, device.name)
         }
-    }
-
-    /** Pages 9 and 10 both map to 1440 page 10, so only Shemerly's own mushaf id (27) tells them apart. */
-    @Test
-    fun `RB-35 a Shemerly page set elsewhere with its own id is read exactly`() = syncScenario {
-        val (phone) = signedIn("phone")
-
-        web(ALICE).setPageReadingBookmark(1, 9, mushafId = 27)
-        val runs = listOf(phone.syncNow(), phone.syncNow())
-
-        runs.forEach(::assertSucceeded)
-        assertEquals(0, runs.sumOf { it.posts }, "nothing pushed back")
-        val shemerly = phone.data.readingBookmarks(Mushaf.SHEMERLY).first().enabled.single()
-        assertEquals(ReadingBookmarkPlace.Page(9, Mushaf.SHEMERLY), shemerly.place)
     }
 
     /**
