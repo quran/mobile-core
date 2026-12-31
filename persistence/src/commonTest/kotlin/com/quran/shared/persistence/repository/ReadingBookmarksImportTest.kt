@@ -148,6 +148,17 @@ class ReadingBookmarksImportTest {
     }
 
     @Test
+    fun `an imported page the slot already holds by Shemerly's id keeps that id`() = runTest {
+        database.synced.readingBookmarksQueries.insert(1, null, "page", 9, null, 27, null, 50, 100)
+
+        repository.importData(
+            PersistenceImportData(readingBookmarks = listOf(ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(9, Mushaf.SHEMERLY), at(300))))
+        )
+
+        assertEquals(listOf(9L to 27L), rows().map { it.location_key to it.mushaf_id })
+    }
+
+    @Test
     fun `an imported riwayah page is stored unchanged with its own mushaf`() = runTest {
         repository.importData(
             PersistenceImportData(readingBookmarks = listOf(ImportReadingBookmark(ReadingBookmarkSlot.TEAL, ReadingBookmarkPlace.Page(300, Mushaf.WARSH), at(300))))

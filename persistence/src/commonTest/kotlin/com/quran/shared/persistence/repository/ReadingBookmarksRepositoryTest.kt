@@ -213,6 +213,19 @@ class ReadingBookmarksRepositoryTest {
         assertPages(listOf(10, 302), Mushaf.MADANI_1440)
     }
 
+    /** Sent as its 1440 page, 9 would come back as 10: setting the page the slot already shows must not move it. */
+    @Test
+    fun `setting the page a slot already holds by Shemerly's id is no edit`() = runTest {
+        database.synced.readingBookmarksQueries.insert(1, null, "page", 9, null, 27, null, 50, 100)
+
+        val same = repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 9, Mushaf.SHEMERLY, at(200))
+        assertEquals(ReadingBookmarkPlace.Page(9, Mushaf.SHEMERLY), same.place)
+        assertEquals(Triple(9L, 27L, 100L), slotRow(1).let { Triple(it.location_key, it.mushaf_id, it.updated_at) })
+
+        repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 250, Mushaf.SHEMERLY, at(300))
+        assertEquals(Triple(302L, 1L, 300L), slotRow(1).let { Triple(it.location_key, it.mushaf_id, it.updated_at) }, "another page is an edit")
+    }
+
     @Test
     fun `a riwayah page is stored unchanged and read only in its own mushaf`() = runTest {
         repository.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 300, Mushaf.WARSH, at(100))

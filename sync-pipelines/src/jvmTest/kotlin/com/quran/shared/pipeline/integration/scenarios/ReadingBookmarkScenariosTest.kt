@@ -257,6 +257,28 @@ class ReadingBookmarkScenariosTest {
         assertEquals(ReadingBookmarkPlace.Page(10, Mushaf.MADANI_1440), madani.place)
     }
 
+    /** The 1440 page a Shemerly page is sent as for now would replace the exact page with a neighbour (10 for 9). */
+    @Test
+    fun `RB-36 a rename or a set of the same page keeps a Shemerly page's own id on the server`() = syncScenario {
+        val (phone, tablet) = signedIn("phone", "tablet")
+        web(ALICE).setPageReadingBookmark(1, 9, mushafId = 27)
+        assertSucceeded(phone.syncNow())
+
+        phone.data.setPageReadingBookmark(ReadingBookmarkSlot.TEAL, 9, Mushaf.SHEMERLY)
+        val resend = phone.syncNow()
+        assertSucceeded(resend)
+        assertEquals(0, resend.posts, "the slot already shows page 9")
+        phone.data.renameReadingBookmark(ReadingBookmarkSlot.TEAL, "Khatm", Mushaf.SHEMERLY)
+        syncUntilQuiescent(phone, tablet)
+
+        val slot = server.state(ALICE).readingBookmarks.single { it.slot == 1 }
+        assertEquals(Triple("Khatm", "pages_521", 9), Triple(slot.name, slot.group, slot.key))
+        listOf(phone, tablet).forEach { device ->
+            val bookmark = device.data.readingBookmarks(Mushaf.SHEMERLY).first().enabled.single()
+            assertEquals("Khatm" to ReadingBookmarkPlace.Page(9, Mushaf.SHEMERLY), bookmark.name to bookmark.place, device.name)
+        }
+    }
+
     /**
      * Riwayah app builds don't sync, so nothing keeps a riwayah page from being pushed. Today's backend rejects mushaf
      * 20, so the change is held: the server never gets the slot, nothing relabels it, and it still reads as the Warsh
