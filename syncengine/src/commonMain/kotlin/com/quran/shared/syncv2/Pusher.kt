@@ -1,6 +1,7 @@
 package com.quran.shared.syncv2
 
 import com.quran.shared.logging.mobileSyncLogger
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.syncv2.PushPlanner.Companion.CREATE
 import com.quran.shared.syncv2.PushPlanner.Companion.DELETE
 import com.quran.shared.syncv2.PushPlanner.Companion.UPDATE
@@ -85,7 +86,7 @@ class Pusher(
             val plan = generation.transaction { planner.plan() }
             if (plan.isEmpty()) return PushOutcome.Done
             val progress = memory.progress
-            for (batch in plan.chunked(MAX_MUTATIONS_PER_POST)) {
+            for (batch in batchPlan(plan, MAX_MUTATIONS_PER_POST)) {
                 // A batch that failed with 500 twice is not sent whole again: a GET resolved its outbox, now isolate.
                 val suspect = memory.serverErrors[signature(batch)]?.takeIf { it.count >= 2 }
                 val sent = if (suspect != null) serverError(suspect.last, batch, head) else send(batch, head)
@@ -298,7 +299,10 @@ class Pusher(
         val reason = SyncErrors.holdReason(error)
         logger.w { "${type.name}: holding ${planned.kind} (HTTP ${error.status})" }
         // The working state, not a temporary step: a hold is released when working differs from what it holds.
-        store.put(type.name, SyncRow(planned.localId, row?.remoteId, row?.base, reason, planned.holdState, until))
+        store.put(
+            type.name,
+            SyncRow(planned.localId, row?.remoteId, row?.base, reason, planned.holdState, until, row?.pendingActionId)
+        )
     }
 
     /** Counts a run in which [planned] failed with [error]'s status; returns the count (1 = the first). */
@@ -328,5 +332,36 @@ class Pusher(
         /** How long pushes pause after a lone 403; the client ends the pause early once the token changes. */
         const val FORBIDDEN_BACKOFF_MILLIS = HOUR
         const val UNIQUE_HOLD_MILLIS = 24 * HOUR
+
+        /**
+         * Splits [plan] into POST batches of at most [maxSize]. Each CREATE carrying a valid
+         * `actionId` is placed in its own single-mutation batch because `users-backend#2749`
+         * `POST /v1/sync` (`postSync/index.ts`) propagates the `x-action-id` HTTP header only when
+         * `mutations.length === 1`, and rejects `mutation.data.actionId` in Joi validation.
+         * Mutations without an `actionId` batch together identically to `plan.chunked(maxSize)`.
+         */
+        internal fun batchPlan(plan: List<Planned>, maxSize: Int = MAX_MUTATIONS_PER_POST): List<List<Planned>> {
+            val batches = mutableListOf<List<Planned>>()
+            val current = mutableListOf<Planned>()
+            fun flush() {
+                if (current.isNotEmpty()) {
+                    batches += current.toList()
+                    current.clear()
+                }
+            }
+            plan.forEach { planned ->
+                val needsOwnBatch =
+                    planned.kind == CREATE && ActionId.normalizeOrNull(planned.mutation.actionId) != null
+                if (needsOwnBatch) {
+                    flush()
+                    batches += listOf(planned)
+                } else {
+                    current += planned
+                    if (current.size >= maxSize) flush()
+                }
+            }
+            flush()
+            return batches
+        }
     }
 }

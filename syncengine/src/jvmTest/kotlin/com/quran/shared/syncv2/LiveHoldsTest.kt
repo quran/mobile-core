@@ -106,7 +106,7 @@ class LiveHoldsTest {
                 app.cash.sqldelight.db.QueryResult.Value(names)
             }, 0).value
             val writes = mapOf<String, () -> Unit>(
-                "sync_item" to { database.sync_itemQueries.upsert("NOTE", 1, null, null, "BODY_LENGTH", null, null) },
+                "sync_item" to { database.sync_itemQueries.upsert("NOTE", 1, null, null, "BODY_LENGTH", null, null, null) },
                 "sync_meta" to { database.sync_itemQueries.metaSet("account", "a") },
                 "collection" to { database.collectionsQueries.collectionInsert("Study", "study", 0, 0, 0, 0, 0) },
                 "collection_ayah" to { database.collectionsQueries.collectionAyahInsert(1, 1, 1, 0) },

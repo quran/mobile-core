@@ -1,5 +1,7 @@
 package com.quran.shared.syncv2
 
+import com.quran.shared.mutations.ActionId
+
 /**
  * A [Change] of one item, with the mutation its type maps it to. [holdState] is the item's working state, which a
  * hold records: it differs from [state] only for a step towards it (a rename to a temporary key in a swap).
@@ -84,7 +86,9 @@ class PushPlanner(private val store: SyncStore, private val types: List<SyncType
                     write { store.put(type.name, hold) }
                     return@forEach
                 }
-                val mutation = type.mutation(change, refs) ?: return@forEach defer(type, localId, change)
+                val baseMutation = type.mutation(change, refs) ?: return@forEach defer(type, localId, change)
+                val actionId = if (change is Change.Create) ActionId.normalizeOrNull(row?.pendingActionId) else null
+                val mutation = if (actionId != null) baseMutation.copy(actionId = actionId) else baseMutation
                 if (change is Change.Create) creates += Planned(type, localId, change, mutation) else typeUpdates += Planned(type, localId, change, mutation)
             }
             val taken = (working.values + rows.values.mapNotNull { it.base }).mapNotNull(type::naturalKey).toSet()
@@ -153,7 +157,9 @@ internal fun planItem(
     if (base != null && merger.same(state, base)) return null
     if (type.naturalKey(state)?.let(heldKeys::get)?.let { it != localId } == true) return null
     val change = if (base == null) Change.Create(state) else Change.Update(row.remoteId!!, base, state)
-    return change to type.validate(change)?.let { reason -> SyncRow(localId, row?.remoteId, base, reason, state) }
+    return change to type.validate(change)?.let { reason ->
+        SyncRow(localId, row?.remoteId, base, reason, state, pendingActionId = row?.pendingActionId)
+    }
 }
 
 /**

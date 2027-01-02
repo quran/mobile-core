@@ -162,7 +162,8 @@ public struct MobileSyncDataService: @unchecked Sendable {
     startAyah: Int,
     endSura: Int,
     endAyah: Int,
-    timestamp: Date = Date()
+    timestamp: Date = Date(),
+    actionId: String? = nil
   ) async throws {
     _ = try await bridgingDataErrors {
       try await asyncFunction(
@@ -172,7 +173,8 @@ public struct MobileSyncDataService: @unchecked Sendable {
           startAyah: Int32(startAyah),
           endSura: Int32(endSura),
           endAyah: Int32(endAyah),
-          timestamp: timestamp
+          timestamp: timestamp,
+          actionId: actionId
         )
       )
     }
@@ -195,11 +197,15 @@ public struct MobileSyncDataService: @unchecked Sendable {
 
   /// - Throws: ``MobileSyncReservedCollectionNameError`` when the name is reserved, and
   ///   ``MobileSyncDuplicateCollectionNameError`` when another collection has the name.
-  public func createCollection(named name: String, timestamp: Date = Date()) async throws
-    -> MobileSyncCollection
-  {
+  public func createCollection(
+    named name: String,
+    timestamp: Date = Date(),
+    actionId: String? = nil
+  ) async throws -> MobileSyncCollection {
     let collection = try await bridgingDataErrors {
-      try await asyncFunction(for: service.addCollection(name: name, timestamp: timestamp))
+      try await asyncFunction(
+        for: service.addCollection(name: name, timestamp: timestamp, actionId: actionId)
+      )
     }
     return MobileSyncCollection(collection)
   }
@@ -228,7 +234,8 @@ public struct MobileSyncDataService: @unchecked Sendable {
     collectionID: String,
     sura: Int,
     ayah: Int,
-    timestamp: Date = Date()
+    timestamp: Date = Date(),
+    actionId: String? = nil
   ) async throws -> MobileSyncCollectionBookmark {
     let bookmark = try await bridgingDataErrors {
       try await asyncFunction(
@@ -236,7 +243,8 @@ public struct MobileSyncDataService: @unchecked Sendable {
           collectionId: collectionID,
           sura: Int32(sura),
           ayah: Int32(ayah),
-          timestamp: timestamp
+          timestamp: timestamp,
+          actionId: actionId
         )
       )
     }
@@ -276,7 +284,8 @@ public struct MobileSyncDataService: @unchecked Sendable {
     sura: Int,
     ayah: Int,
     color: MobileSyncHighlightColor,
-    timestamp: Date = Date()
+    timestamp: Date = Date(),
+    actionId: String? = nil
   ) async throws -> MobileSyncAyahHighlight {
     let highlight = try await bridgingDataErrors {
       try await asyncFunction(
@@ -284,7 +293,8 @@ public struct MobileSyncDataService: @unchecked Sendable {
           sura: Int32(sura),
           ayah: Int32(ayah),
           color: color.kotlinColor,
-          timestamp: timestamp
+          timestamp: timestamp,
+          actionId: actionId
         )
       )
     }
@@ -316,12 +326,18 @@ public struct MobileSyncDataService: @unchecked Sendable {
     slot: MobileSyncReadingBookmarkSlot,
     sura: Int,
     ayah: Int,
-    timestamp: Date = Date()
+    timestamp: Date = Date(),
+    actionId: String? = nil
   ) async throws -> MobileSyncReadingBookmark {
     try await bridgingReadingBookmark {
       try await asyncFunction(
         for: service.setAyahReadingBookmark(
-          slot: slot.kotlinSlot, sura: Int32(sura), ayah: Int32(ayah), timestamp: timestamp)
+          slot: slot.kotlinSlot,
+          sura: Int32(sura),
+          ayah: Int32(ayah),
+          timestamp: timestamp,
+          actionId: actionId
+        )
       )
     }
   }
@@ -333,12 +349,18 @@ public struct MobileSyncDataService: @unchecked Sendable {
     slot: MobileSyncReadingBookmarkSlot,
     page: Int,
     mushaf: MobileSyncMushaf,
-    timestamp: Date = Date()
+    timestamp: Date = Date(),
+    actionId: String? = nil
   ) async throws -> MobileSyncReadingBookmark {
     try await bridgingReadingBookmark {
       try await asyncFunction(
         for: service.setPageReadingBookmark(
-          slot: slot.kotlinSlot, page: Int32(page), mushaf: mushaf.kotlinMushaf, timestamp: timestamp)
+          slot: slot.kotlinSlot,
+          page: Int32(page),
+          mushaf: mushaf.kotlinMushaf,
+          timestamp: timestamp,
+          actionId: actionId
+        )
       )
     }
   }
@@ -380,11 +402,18 @@ public struct MobileSyncDataService: @unchecked Sendable {
     slot: MobileSyncReadingBookmarkSlot,
     name: String,
     place: MobileSyncReadingBookmarkPlace?,
-    timestamp: Date = Date()
+    timestamp: Date = Date(),
+    actionId: String? = nil
   ) async throws -> MobileSyncReadingBookmark {
     try await bridgingReadingBookmark {
       try await asyncFunction(
-        for: service.addReadingBookmark(slot: slot.kotlinSlot, name: name, place: place?.kotlinPlace, timestamp: timestamp)
+        for: service.addReadingBookmark(
+          slot: slot.kotlinSlot,
+          name: name,
+          place: place?.kotlinPlace,
+          timestamp: timestamp,
+          actionId: actionId
+        )
       )
     }
   }
@@ -403,12 +432,20 @@ public struct MobileSyncDataService: @unchecked Sendable {
 
   // MARK: Reading sessions
 
-  public func addReadingSession(sura: Int, ayah: Int, timestamp: Date = Date()) async throws
-    -> MobileSyncReadingSession
-  {
+  public func addReadingSession(
+    sura: Int,
+    ayah: Int,
+    timestamp: Date = Date(),
+    actionId: String? = nil
+  ) async throws -> MobileSyncReadingSession {
     let session = try await bridgingDataErrors {
       try await asyncFunction(
-        for: service.addReadingSession(sura: Int32(sura), ayah: Int32(ayah), timestamp: timestamp)
+        for: service.addReadingSession(
+          sura: Int32(sura),
+          ayah: Int32(ayah),
+          timestamp: timestamp,
+          actionId: actionId
+        )
       )
     }
     return MobileSyncReadingSession(session)
@@ -417,13 +454,22 @@ public struct MobileSyncDataService: @unchecked Sendable {
   /// Moves a reading session. The result is authoritative: when another session is already at the
   /// destination, the two merge under that session's ID. When the session is gone (a sync, the prune,
   /// a delete or a reset removed it), it records a visit at the verse instead. Adopt the returned ID.
-  public func updateReadingSession(id: String, sura: Int, ayah: Int, timestamp: Date = Date()) async throws
-    -> MobileSyncReadingSession
-  {
+  public func updateReadingSession(
+    id: String,
+    sura: Int,
+    ayah: Int,
+    timestamp: Date = Date(),
+    actionId: String? = nil
+  ) async throws -> MobileSyncReadingSession {
     let session = try await bridgingDataErrors {
       try await asyncFunction(
         for: service.updateReadingSession(
-          id: id, sura: Int32(sura), ayah: Int32(ayah), timestamp: timestamp)
+          id: id,
+          sura: Int32(sura),
+          ayah: Int32(ayah),
+          timestamp: timestamp,
+          actionId: actionId
+        )
       )
     }
     return MobileSyncReadingSession(session)

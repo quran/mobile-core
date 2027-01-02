@@ -1,8 +1,11 @@
 package com.quran.shared.persistence.repository.note
 
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.mutations.trimLikeServer
+import com.quran.shared.syncv2.SyncStore
 import com.quran.shared.syncv2.db.SyncV2Database
 import com.quran.shared.syncv2.types.NoteRange
+import com.quran.shared.syncv2.types.NotesType
 
 /** A note row with its ranges in order (ranges never change after the note is created). */
 internal data class StoredNote(
@@ -20,15 +23,19 @@ internal data class StoredNote(
  */
 internal class NoteStore(private val database: SyncV2Database) {
     private val queries get() = database.notesQueries
+    private val syncStore = SyncStore(database)
 
     /**
      * Adds a note with its body trimmed like the server. Its creation time is [createdAt], or the first millisecond
      * after it that no other note on this device has: with the ranges, it is how the sync engine recognises a CREATE
      * whose response was lost.
      */
-    fun insert(body: String, ranges: List<NoteRange>, createdAt: Long, updatedAt: Long = createdAt): Long {
+    fun insert(body: String, ranges: List<NoteRange>, createdAt: Long, updatedAt: Long = createdAt, actionId: String? = null): Long {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         require(ranges.isNotEmpty()) { "A note needs a verse range." }
-        return write(body, ranges, queries.freeCreatedAt(createdAt).executeAsOne().free ?: createdAt, updatedAt)
+        val localId = write(body, ranges, queries.freeCreatedAt(createdAt).executeAsOne().free ?: createdAt, updatedAt)
+        syncStore.setPendingActionId(NotesType.TYPE_NAME, localId, normalizedActionId)
+        return localId
     }
 
     /**
@@ -70,6 +77,7 @@ internal class NoteStore(private val database: SyncV2Database) {
     }
 
     fun delete(localId: Long) {
+        syncStore.clearPendingActionId(NotesType.TYPE_NAME, localId)
         queries.deleteRanges(localId)
         queries.delete(localId)
     }

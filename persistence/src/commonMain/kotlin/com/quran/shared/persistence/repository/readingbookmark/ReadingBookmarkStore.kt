@@ -1,10 +1,13 @@
 package com.quran.shared.persistence.repository.readingbookmark
 
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.mutations.trimLikeServer
 import com.quran.shared.persistence.model.ReadingBookmarkSlot
 import com.quran.shared.persistence.model.toStorageValue
+import com.quran.shared.syncv2.SyncStore
 import com.quran.shared.syncv2.db.Reading_bookmark
 import com.quran.shared.syncv2.db.SyncV2Database
+import com.quran.shared.syncv2.types.ReadingBookmarksType
 import com.quran.shared.syncv2.types.ReadingLocation
 
 /**
@@ -13,24 +16,48 @@ import com.quran.shared.syncv2.types.ReadingLocation
  */
 internal class ReadingBookmarkStore(private val database: SyncV2Database) {
     private val queries get() = database.readingBookmarksQueries
+    private val syncStore = SyncStore(database)
 
     fun all(): List<Reading_bookmark> = queries.all().executeAsList()
 
     fun get(slot: ReadingBookmarkSlot): Reading_bookmark? = queries.bySlot(slot.storage).executeAsOneOrNull()
 
-    fun setLocation(slot: ReadingBookmarkSlot, location: ReadingLocation?, at: Long): Reading_bookmark =
-        write(slot, at) { it.copy(location = location) }
+    fun setLocation(slot: ReadingBookmarkSlot, location: ReadingLocation?, at: Long, actionId: String? = null): Reading_bookmark {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
+        val existing = get(slot)
+        val previousLocation = existing?.location()
+        val row = write(slot, at) { it.copy(location = location) }
+        when {
+            location == null -> syncStore.clearPendingActionId(ReadingBookmarksType.TYPE_NAME, row.local_id)
+            normalizedActionId != null -> syncStore.setPendingActionId(ReadingBookmarksType.TYPE_NAME, row.local_id, normalizedActionId)
+            existing != null && previousLocation != location ->
+                syncStore.clearPendingActionId(ReadingBookmarksType.TYPE_NAME, row.local_id)
+        }
+        return row
+    }
 
     fun rename(slot: ReadingBookmarkSlot, name: String?, at: Long): Reading_bookmark =
         write(slot, at) { it.copy(name = name?.trimLikeServer()?.ifEmpty { null }) }
 
     /** A null [location] keeps the stored one, as a rename does. */
-    fun add(slot: ReadingBookmarkSlot, name: String, location: ReadingLocation?, at: Long): Reading_bookmark =
-        write(slot, at) { Fields(name.trimLikeServer(), location ?: it.location) }
+    fun add(slot: ReadingBookmarkSlot, name: String, location: ReadingLocation?, at: Long, actionId: String? = null): Reading_bookmark {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
+        val row = write(slot, at) { Fields(name.trimLikeServer(), location ?: it.location) }
+        if (normalizedActionId != null) {
+            syncStore.setPendingActionId(ReadingBookmarksType.TYPE_NAME, row.local_id, normalizedActionId)
+        } else {
+            syncStore.clearPendingActionId(ReadingBookmarksType.TYPE_NAME, row.local_id)
+        }
+        return row
+    }
 
     /** Null, writing nothing, when the slot was never saved. */
     fun delete(slot: ReadingBookmarkSlot, at: Long): Reading_bookmark? =
-        get(slot)?.let { write(slot, at) { Fields(name = null, location = null) } }
+        get(slot)?.let {
+            val row = write(slot, at) { Fields(name = null, location = null) }
+            syncStore.clearPendingActionId(ReadingBookmarksType.TYPE_NAME, row.local_id)
+            row
+        }
 
     /**
      * A write that leaves the slot's fields as they are (a rename to its own name, a set to its own location) is no

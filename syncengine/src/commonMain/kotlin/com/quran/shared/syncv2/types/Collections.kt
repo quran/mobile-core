@@ -1,5 +1,6 @@
 package com.quran.shared.syncv2.types
 
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.mutations.ServerTextLimit
 import com.quran.shared.mutations.collectionNameKey
 import com.quran.shared.mutations.escapeServerText
@@ -12,6 +13,7 @@ import com.quran.shared.syncv2.Refs
 import com.quran.shared.syncv2.RemoteEntry
 import com.quran.shared.syncv2.RemoteItem
 import com.quran.shared.syncv2.State
+import com.quran.shared.syncv2.SyncStore
 import com.quran.shared.syncv2.SyncType
 import com.quran.shared.syncv2.bool
 import com.quran.shared.syncv2.db.SyncV2Database
@@ -36,6 +38,7 @@ data class Collection(val localId: Long, val name: String, val isDefault: Boolea
  */
 class CollectionsRepository(private val database: SyncV2Database) {
     private val queries get() = database.collectionsQueries
+    private val syncStore = SyncStore(database)
 
     init {
         ensureFavorites(database)
@@ -48,11 +51,14 @@ class CollectionsRepository(private val database: SyncV2Database) {
 
     fun byName(name: String): Collection? = collections().firstOrNull { !it.isDefault && it.name == name }
 
-    fun addCollection(name: String, at: Long): Collection {
+    fun addCollection(name: String, at: Long, actionId: String? = null): Collection {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         val trimmed = name.trimLikeServer()
         require(queries.collectionByKey(collectionNameKey(trimmed)).executeAsOneOrNull() == null) { "name taken" }
         queries.collectionInsert(trimmed, collectionNameKey(trimmed), 0, 0, 0, at, at)
-        return collections().last()
+        val localId = queries.lastInsertId().executeAsOne()
+        syncStore.setPendingActionId(CollectionsType.TYPE_NAME, localId, normalizedActionId)
+        return collections().single { it.localId == localId }
     }
 
     fun renameCollection(localId: Long, name: String, at: Long) {
@@ -69,9 +75,12 @@ class CollectionsRepository(private val database: SyncV2Database) {
         queries.collectionDelete(localId)
     }
 
-    fun addAyah(collectionLocalId: Long, sura: Int, ayah: Int, at: Long) {
+    fun addAyah(collectionLocalId: Long, sura: Int, ayah: Int, at: Long, actionId: String? = null) {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         if (queries.collectionAyahFind(collectionLocalId, sura.toLong(), ayah.toLong()).executeAsOneOrNull() != null) return
         queries.collectionAyahInsert(collectionLocalId, sura.toLong(), ayah.toLong(), at)
+        val localId = queries.lastInsertId().executeAsOne()
+        syncStore.setPendingActionId(CollectionAyahsType.TYPE_NAME, localId, normalizedActionId)
     }
 
     fun removeAyah(collectionLocalId: Long, sura: Int, ayah: Int) {
@@ -101,7 +110,7 @@ class CollectionsRepository(private val database: SyncV2Database) {
  */
 class CollectionsType(private val database: SyncV2Database) : SyncType {
     private val queries get() = database.collectionsQueries
-    override val name = "COLLECTION"
+    override val name = TYPE_NAME
     override val ignoredFields = setOf(UPDATED_AT.name, CREATED_AT.name)
     override val forbidsItems = true
 
@@ -215,6 +224,7 @@ class CollectionsType(private val database: SyncV2Database) : SyncType {
     override fun disambiguate(state: State, n: Int): State = state.with(NAME("${state[NAME]} ($n)"))
 
     companion object {
+        const val TYPE_NAME = "COLLECTION"
         const val DEFAULT_COLLECTION_ID = "__default__"
         private val NAME = Field.string("name")
         private val SYSTEM = Field.bool("system")

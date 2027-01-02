@@ -1,5 +1,6 @@
 package com.quran.shared.syncv2
 
+import com.quran.shared.mutations.ActionId
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.headers
@@ -81,7 +82,13 @@ class SyncApi(
         while (true) {
             val auth = authHeaders()
             val response = httpClient.get("$baseUrl/v1/sync") {
-                headers { auth.forEach { (key, value) -> append(key, value) } }
+                headers {
+                    auth.forEach { (key, value) ->
+                        if (!key.equals(ActionId.HEADER_NAME, ignoreCase = true)) {
+                            append(key, value)
+                        }
+                    }
+                }
                 parameter("mutationsSince", since)
                 parameter("page", page)
                 parameter("limit", pageSize)
@@ -125,9 +132,17 @@ class SyncApi(
                 }
             })
         }
+        val requestActionId = resolveRequestActionId(mutations)
         val auth = authHeaders()
         val response = httpClient.post("$baseUrl/v1/sync") {
-            headers { auth.forEach { (key, value) -> append(key, value) } }
+            headers {
+                auth.forEach { (key, value) ->
+                    if (!key.equals(ActionId.HEADER_NAME, ignoreCase = true)) {
+                        append(key, value)
+                    }
+                }
+                requestActionId?.let { append(ActionId.HEADER_NAME, it) }
+            }
             parameter("lastMutationAt", head)
             contentType(ContentType.Application.Json)
             setBody(body.toString())
@@ -154,9 +169,23 @@ class SyncApi(
 
     private fun JsonObject.long(key: String): Long = this[key]!!.jsonPrimitive.longOrNull!!
 
-    private companion object {
-        const val PAGE_LIMIT = 1000
-        const val GET_ATTEMPTS = 3
+    companion object {
+        private const val PAGE_LIMIT = 1000
+        private const val GET_ATTEMPTS = 3
+
+        /**
+         * Resolves the canonical lowercase UUIDv4 `x-action-id` HTTP header for a `POST /v1/sync`
+         * batch, matching `users-backend#2749` (`postSync/index.ts` + `middlewares/action-id.ts`):
+         *
+         * - Attached only for a single-mutation `CREATE` batch with a valid UUIDv4 `actionId`.
+         * - Omitted for multi-mutation batches (distinct mutations must never share one header),
+         *   non-CREATE mutations, absent `actionId`, or invalid values (so backend never 422s).
+         */
+        internal fun resolveRequestActionId(mutations: List<OutgoingMutation>): String? {
+            val single = mutations.singleOrNull() ?: return null
+            if (single.type != PushPlanner.CREATE) return null
+            return ActionId.normalizeOrNull(single.actionId)
+        }
     }
 }
 

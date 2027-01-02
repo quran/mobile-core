@@ -590,9 +590,32 @@ class QuranDataService internal constructor(
         ayah: Int,
         color: AyahHighlightColor,
         timestamp: PlatformDateTime
+    ): AyahHighlight = setHighlight(sura, ayah, color, timestamp, actionId = null)
+
+    /**
+     * Sets the highlight color for one ayah and attaches an optional validated lowercase UUIDv4
+     * [actionId] to the newly created highlight membership.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun setHighlight(
+        sura: Int,
+        ayah: Int,
+        color: AyahHighlightColor,
+        actionId: String?
+    ): AyahHighlight = setHighlight(sura, ayah, color, currentPlatformDateTime(), actionId)
+
+    @NativeCoroutines
+    suspend fun setHighlight(
+        sura: Int,
+        ayah: Int,
+        color: AyahHighlightColor,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): AyahHighlight {
         return mutatingCall("Failed to set ayah highlight") {
-            collectionBookmarksRepository.setHighlight(sura, ayah, color, timestamp)
+            collectionBookmarksRepository.setHighlight(sura, ayah, color, timestamp, actionId)
         }
     }
 
@@ -655,12 +678,37 @@ class QuranDataService internal constructor(
         ayah: Int,
         collectionIds: List<String>,
         timestamp: PlatformDateTime
+    ): BookmarkCollectionsReplacementResult =
+        replaceAyahBookmarkCollections(sura, ayah, collectionIds, timestamp, actionId = null)
+
+    /**
+     * Replaces an ayah bookmark's saved collection memberships and attaches an optional validated
+     * lowercase UUIDv4 [actionId] to any newly created memberships.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun replaceAyahBookmarkCollections(
+        sura: Int,
+        ayah: Int,
+        collectionIds: List<String>,
+        actionId: String?
+    ): BookmarkCollectionsReplacementResult =
+        replaceAyahBookmarkCollections(sura, ayah, collectionIds, currentPlatformDateTime(), actionId)
+
+    @NativeCoroutines
+    suspend fun replaceAyahBookmarkCollections(
+        sura: Int,
+        ayah: Int,
+        collectionIds: List<String>,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): BookmarkCollectionsReplacementResult {
         return mutatingCall(
             errorMessage = "Failed to replace ayah bookmark collection memberships",
             shouldTriggerSync = { result -> result.changed }
         ) {
-            bookmarksRepository.replaceAyahBookmarkCollections(sura, ayah, collectionIds, timestamp)
+            bookmarksRepository.replaceAyahBookmarkCollections(sura, ayah, collectionIds, timestamp, actionId)
         }
     }
 
@@ -669,7 +717,7 @@ class QuranDataService internal constructor(
         slot: ReadingBookmarkSlot,
         sura: Int,
         ayah: Int
-    ): ReadingBookmark = setAyahReadingBookmark(slot, sura, ayah, currentPlatformDateTime())
+    ): ReadingBookmark = setAyahReadingBookmark(slot, sura, ayah, currentPlatformDateTime(), actionId = null)
 
     @NativeCoroutines
     suspend fun setAyahReadingBookmark(
@@ -677,8 +725,31 @@ class QuranDataService internal constructor(
         sura: Int,
         ayah: Int,
         timestamp: PlatformDateTime
+    ): ReadingBookmark = setAyahReadingBookmark(slot, sura, ayah, timestamp, actionId = null)
+
+    /**
+     * Sets [slot] to an ayah and attaches an optional validated lowercase UUIDv4 [actionId] when
+     * the slot is being created locally for the first time.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun setAyahReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        sura: Int,
+        ayah: Int,
+        actionId: String?
+    ): ReadingBookmark = setAyahReadingBookmark(slot, sura, ayah, currentPlatformDateTime(), actionId)
+
+    @NativeCoroutines
+    suspend fun setAyahReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        sura: Int,
+        ayah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): ReadingBookmark = mutatingCall("Failed to set reading ayah bookmark") {
-        readingBookmarksRepository.setAyahReadingBookmark(slot, sura, ayah, timestamp)
+        readingBookmarksRepository.setAyahReadingBookmark(slot, sura, ayah, timestamp, actionId)
     }
 
     /**
@@ -688,7 +759,7 @@ class QuranDataService internal constructor(
      */
     @NativeCoroutines
     suspend fun setPageReadingBookmark(slot: ReadingBookmarkSlot, page: Int, mushaf: Mushaf): ReadingBookmark =
-        setPageReadingBookmark(slot, page, mushaf, currentPlatformDateTime())
+        setPageReadingBookmark(slot, page, mushaf, currentPlatformDateTime(), actionId = null)
 
     @NativeCoroutines
     suspend fun setPageReadingBookmark(
@@ -696,9 +767,33 @@ class QuranDataService internal constructor(
         page: Int,
         mushaf: Mushaf,
         timestamp: PlatformDateTime
+    ): ReadingBookmark = setPageReadingBookmark(slot, page, mushaf, timestamp, actionId = null)
+
+    /**
+     * Sets [slot] to [page] of [mushaf] and attaches an optional validated lowercase UUIDv4
+     * [actionId] when the slot is being created locally for the first time.
+     *
+     * @throws IllegalArgumentException when [mushaf] has no such page or [actionId] is non-null
+     *   and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun setPageReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        page: Int,
+        mushaf: Mushaf,
+        actionId: String?
+    ): ReadingBookmark = setPageReadingBookmark(slot, page, mushaf, currentPlatformDateTime(), actionId)
+
+    @NativeCoroutines
+    suspend fun setPageReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        page: Int,
+        mushaf: Mushaf,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): ReadingBookmark =
         mutatingCall("Failed to set reading page bookmark") {
-            readingBookmarksRepository.setPageReadingBookmark(slot, page, mushaf, timestamp)
+            readingBookmarksRepository.setPageReadingBookmark(slot, page, mushaf, timestamp, actionId)
         }
 
     /** Renames [slot] and returns it read in [mushaf], like [readingBookmarks]. */
@@ -736,7 +831,7 @@ class QuranDataService internal constructor(
      */
     @NativeCoroutines
     suspend fun addReadingBookmark(slot: ReadingBookmarkSlot, name: String, place: ReadingBookmarkPlace?): ReadingBookmark =
-        addReadingBookmark(slot, name, place, currentPlatformDateTime())
+        addReadingBookmark(slot, name, place, currentPlatformDateTime(), actionId = null)
 
     @NativeCoroutines
     suspend fun addReadingBookmark(
@@ -744,9 +839,36 @@ class QuranDataService internal constructor(
         name: String,
         place: ReadingBookmarkPlace?,
         timestamp: PlatformDateTime
+    ): ReadingBookmark = addReadingBookmark(slot, name, place, timestamp, actionId = null)
+
+    /**
+     * Gives [slot], one of [ReadingBookmarks.slotsToAdd], a [name] and a [place], or no place yet,
+     * in one write and attaches an optional validated lowercase UUIDv4 [actionId] when the slot is
+     * being created locally.
+     *
+     * @throws ReadingBookmarkInUseException when [slot] has a name or a place.
+     * @throws TextLengthLimitException when [name] is blank or too long.
+     * @throws IllegalArgumentException when [place] is a page its mushaf doesn't have or [actionId]
+     *   is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun addReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        name: String,
+        place: ReadingBookmarkPlace?,
+        actionId: String?
+    ): ReadingBookmark = addReadingBookmark(slot, name, place, currentPlatformDateTime(), actionId)
+
+    @NativeCoroutines
+    suspend fun addReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        name: String,
+        place: ReadingBookmarkPlace?,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): ReadingBookmark =
         mutatingCall("Failed to add reading bookmark") {
-            readingBookmarksRepository.addReadingBookmark(slot, name, place, timestamp)
+            readingBookmarksRepository.addReadingBookmark(slot, name, place, timestamp, actionId)
         }
 
     /** Empties [slot]'s name and place in one write. Deleting an empty one changes nothing. */
@@ -762,13 +884,34 @@ class QuranDataService internal constructor(
 
     @NativeCoroutines
     suspend fun addReadingSession(sura: Int, ayah: Int): ReadingSession {
-        return addReadingSession(sura, ayah, currentPlatformDateTime())
+        return addReadingSession(sura, ayah, currentPlatformDateTime(), actionId = null)
     }
 
     @NativeCoroutines
     suspend fun addReadingSession(sura: Int, ayah: Int, timestamp: PlatformDateTime): ReadingSession {
+        return addReadingSession(sura, ayah, timestamp, actionId = null)
+    }
+
+    /**
+     * Records a reading session visit and attaches an optional validated lowercase UUIDv4
+     * [actionId] when creating a new unsynced session.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun addReadingSession(sura: Int, ayah: Int, actionId: String?): ReadingSession {
+        return addReadingSession(sura, ayah, currentPlatformDateTime(), actionId)
+    }
+
+    @NativeCoroutines
+    suspend fun addReadingSession(
+        sura: Int,
+        ayah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
+    ): ReadingSession {
         return mutatingCall("Failed to add reading session") {
-            readingSessionsRepository.addReadingSession(sura, ayah, timestamp)
+            readingSessionsRepository.addReadingSession(sura, ayah, timestamp, actionId)
         }
     }
 
@@ -783,7 +926,7 @@ class QuranDataService internal constructor(
      */
     @NativeCoroutines
     suspend fun updateReadingSession(id: String, sura: Int, ayah: Int): ReadingSession {
-        return updateReadingSession(id, sura, ayah, currentPlatformDateTime())
+        return updateReadingSession(id, sura, ayah, currentPlatformDateTime(), actionId = null)
     }
 
     @NativeCoroutines
@@ -793,8 +936,35 @@ class QuranDataService internal constructor(
         ayah: Int,
         timestamp: PlatformDateTime
     ): ReadingSession {
+        return updateReadingSession(id, sura, ayah, timestamp, actionId = null)
+    }
+
+    /**
+     * Updates a reading session and attaches an optional validated lowercase UUIDv4 [actionId] if
+     * the missing-session fallback creates a new unsynced session.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun updateReadingSession(
+        id: String,
+        sura: Int,
+        ayah: Int,
+        actionId: String?
+    ): ReadingSession {
+        return updateReadingSession(id, sura, ayah, currentPlatformDateTime(), actionId)
+    }
+
+    @NativeCoroutines
+    suspend fun updateReadingSession(
+        id: String,
+        sura: Int,
+        ayah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
+    ): ReadingSession {
         return mutatingCall("Failed to update reading session") {
-            readingSessionsRepository.updateReadingSession(id, sura, ayah, timestamp)
+            readingSessionsRepository.updateReadingSession(id, sura, ayah, timestamp, actionId)
         }
     }
 
@@ -822,7 +992,7 @@ class QuranDataService internal constructor(
      */
     @NativeCoroutines
     suspend fun addCollection(name: String): Collection {
-        return addCollection(name, currentPlatformDateTime())
+        return addCollection(name, currentPlatformDateTime(), actionId = null)
     }
 
     /**
@@ -832,8 +1002,33 @@ class QuranDataService internal constructor(
      */
     @NativeCoroutines
     suspend fun addCollection(name: String, timestamp: PlatformDateTime): Collection {
+        return addCollection(name, timestamp, actionId = null)
+    }
+
+    /**
+     * Creates a user collection and attaches an optional validated lowercase UUIDv4 [actionId]
+     * for sync attribution.
+     *
+     * @throws com.quran.shared.persistence.DuplicateCollectionNameException when another collection has [name].
+     * @throws com.quran.shared.persistence.ReservedCollectionNameException when [name] is reserved.
+     * @throws TextLengthLimitException when [name] is outside the server's length limits.
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun addCollection(name: String, actionId: String?): Collection {
+        return addCollection(name, currentPlatformDateTime(), actionId)
+    }
+
+    /**
+     * @throws com.quran.shared.persistence.DuplicateCollectionNameException when another collection has [name].
+     * @throws com.quran.shared.persistence.ReservedCollectionNameException when [name] is reserved.
+     * @throws TextLengthLimitException when [name] is outside the server's length limits.
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun addCollection(name: String, timestamp: PlatformDateTime, actionId: String?): Collection {
         return mutatingCall("Failed to add collection") {
-            collectionsRepository.addCollection(name, timestamp)
+            collectionsRepository.addCollection(name, timestamp, actionId)
         }
     }
 
@@ -895,7 +1090,7 @@ class QuranDataService internal constructor(
         sura: Int,
         ayah: Int
     ): CollectionAyahBookmark {
-        return addAyahBookmarkToCollection(collectionId, sura, ayah, currentPlatformDateTime())
+        return addAyahBookmarkToCollection(collectionId, sura, ayah, currentPlatformDateTime(), actionId = null)
     }
 
     @NativeCoroutines
@@ -905,8 +1100,35 @@ class QuranDataService internal constructor(
         ayah: Int,
         timestamp: PlatformDateTime
     ): CollectionAyahBookmark {
+        return addAyahBookmarkToCollection(collectionId, sura, ayah, timestamp, actionId = null)
+    }
+
+    /**
+     * Adds an ayah bookmark to [collectionId] and attaches an optional validated lowercase UUIDv4
+     * [actionId] to the newly created membership.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun addAyahBookmarkToCollection(
+        collectionId: String,
+        sura: Int,
+        ayah: Int,
+        actionId: String?
+    ): CollectionAyahBookmark {
+        return addAyahBookmarkToCollection(collectionId, sura, ayah, currentPlatformDateTime(), actionId)
+    }
+
+    @NativeCoroutines
+    suspend fun addAyahBookmarkToCollection(
+        collectionId: String,
+        sura: Int,
+        ayah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
+    ): CollectionAyahBookmark {
         return mutatingCall("Failed to add ayah bookmark to collection") {
-            collectionBookmarksRepository.addAyahBookmarkToCollection(collectionId, sura, ayah, timestamp)
+            collectionBookmarksRepository.addAyahBookmarkToCollection(collectionId, sura, ayah, timestamp, actionId)
         }
     }
 
@@ -951,7 +1173,7 @@ class QuranDataService internal constructor(
     /** @throws TextLengthLimitException when [body] is outside the server's length limits. */
     @NativeCoroutines
     suspend fun addNote(body: String, startSura: Int, startAyah: Int, endSura: Int, endAyah: Int) {
-        addNote(body, startSura, startAyah, endSura, endAyah, currentPlatformDateTime())
+        addNote(body, startSura, startAyah, endSura, endAyah, currentPlatformDateTime(), actionId = null)
     }
 
     /** @throws TextLengthLimitException when [body] is outside the server's length limits. */
@@ -964,8 +1186,43 @@ class QuranDataService internal constructor(
         endAyah: Int,
         timestamp: PlatformDateTime
     ) {
+        addNote(body, startSura, startAyah, endSura, endAyah, timestamp, actionId = null)
+    }
+
+    /**
+     * Adds a note and attaches an optional validated lowercase UUIDv4 [actionId] for sync attribution.
+     *
+     * @throws TextLengthLimitException when [body] is outside the server's length limits.
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun addNote(
+        body: String,
+        startSura: Int,
+        startAyah: Int,
+        endSura: Int,
+        endAyah: Int,
+        actionId: String?
+    ) {
+        addNote(body, startSura, startAyah, endSura, endAyah, currentPlatformDateTime(), actionId)
+    }
+
+    /**
+     * @throws TextLengthLimitException when [body] is outside the server's length limits.
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun addNote(
+        body: String,
+        startSura: Int,
+        startAyah: Int,
+        endSura: Int,
+        endAyah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
+    ) {
         mutatingCall("Failed to add note") {
-            notesRepository.addNote(body, startSura, startAyah, endSura, endAyah, timestamp)
+            notesRepository.addNote(body, startSura, startAyah, endSura, endAyah, timestamp, actionId)
         }
     }
 

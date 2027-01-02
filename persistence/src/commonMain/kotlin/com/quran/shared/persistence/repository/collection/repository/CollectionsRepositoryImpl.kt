@@ -3,6 +3,7 @@ package com.quran.shared.persistence.repository.collection.repository
 import app.cash.sqldelight.coroutines.asFlow
 import com.quran.shared.di.AppScope
 import com.quran.shared.logging.mobileSyncLogger
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.persistence.DuplicateCollectionNameException
 import com.quran.shared.persistence.ReadOnlyCollectionException
 import com.quran.shared.persistence.ReservedCollectionNameException
@@ -47,10 +48,18 @@ class CollectionsRepositoryImpl(
             withContext(Dispatchers.IO) { store.newestFirst().map { row -> row.toCollection() } }
         }
 
-    override suspend fun addCollection(name: String): Collection = addCollection(name, currentPlatformDateTime())
+    override suspend fun addCollection(name: String): Collection =
+        addCollection(name, currentPlatformDateTime(), actionId = null)
+
+    override suspend fun addCollection(name: String, timestamp: PlatformDateTime): Collection =
+        addCollection(name, timestamp, actionId = null)
+
+    override suspend fun addCollection(name: String, actionId: String?): Collection =
+        addCollection(name, currentPlatformDateTime(), actionId)
 
     /** Adding a name that is taken (trimmed, case-insensitive) throws [DuplicateCollectionNameException]. */
-    override suspend fun addCollection(name: String, timestamp: PlatformDateTime): Collection {
+    override suspend fun addCollection(name: String, timestamp: PlatformDateTime, actionId: String?): Collection {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         logger.i { "Adding collection" }
         if (isSystemCollectionName(name)) throw ReservedCollectionNameException(name)
         requireServerTextLength(TextLengthField.COLLECTION_NAME, name)
@@ -58,7 +67,7 @@ class CollectionsRepositoryImpl(
         return withContext(Dispatchers.IO) {
             database.transactionWithResult {
                 store.byName(name)?.let { throw DuplicateCollectionNameException(it.name) }
-                val localId = store.insertUser(name, at)
+                val localId = store.insertUser(name, at, actionId = normalizedActionId)
                 requireNotNull(store.get(localId)).toCollection()
             }
         }

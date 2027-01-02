@@ -62,7 +62,8 @@ data class ServerBookmark(
     val inDefault: Boolean,
     val isReading: Boolean? = null,
     val clientCreatedAt: Long,
-    val clientUpdatedAt: Long
+    val clientUpdatedAt: Long,
+    val actionId: String? = null
 )
 
 data class ServerMembership(
@@ -83,7 +84,8 @@ data class ServerNote(
     val archivedAt: Long? = null,
     val attachedEntities: List<JsonObject> = emptyList(),
     val clientCreatedAt: Long,
-    val clientUpdatedAt: Long
+    val clientUpdatedAt: Long,
+    val actionId: String? = null
 )
 
 data class ServerSession(

@@ -107,7 +107,7 @@ internal class CollectionRules(
 
     // region BOOKMARK
     /** `addBookmark`: upserts by (type, group, key, verse). A new bookmark goes into Favorites. */
-    fun addBookmark(location: BookmarkLocation, times: ClientTimes, isReading: Boolean? = null): String {
+    fun addBookmark(location: BookmarkLocation, times: ClientTimes, isReading: Boolean? = null, actionId: String? = null): String {
         val existing = findBookmark(location)
         if (existing != null) {
             // `bookmark.createdAt = new Date()` always makes it an UPDATE.
@@ -123,7 +123,8 @@ internal class CollectionRules(
         val bookmark = ServerBookmark(
             id = account.newId("bm"), type = location.type, group = location.group, key = location.key,
             verse = location.verse, inDefault = isReading != true, isReading = if (isReading == false) false else null,
-            clientCreatedAt = createdAt, clientUpdatedAt = times.updatedAt ?: createdAt
+            clientCreatedAt = createdAt, clientUpdatedAt = times.updatedAt ?: createdAt,
+            actionId = actionId
         )
         setBookmark(null, bookmark)
         if (isReading == true) projectReading(bookmark.id)

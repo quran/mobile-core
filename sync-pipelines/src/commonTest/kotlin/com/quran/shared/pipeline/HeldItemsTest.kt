@@ -261,7 +261,7 @@ class HeldItemsTest {
         try {
             assertEquals(listOf(item(SyncResourceType.NOTE, "$short", HeldReason.TOO_SHORT)), next(values))
 
-            database.sync_itemQueries.upsert("NOTE", short, null, null, "BODY_LENGTH", "{\"body\": \"$SECRET", null)
+            database.sync_itemQueries.upsert("NOTE", short, null, null, "BODY_LENGTH", "{\"body\": \"$SECRET", null, null)
 
             val warning = next(warnings)
             assertFalse(SECRET in warning, warning)

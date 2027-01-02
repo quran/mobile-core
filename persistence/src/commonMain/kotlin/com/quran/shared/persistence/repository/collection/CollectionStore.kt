@@ -1,11 +1,14 @@
 package com.quran.shared.persistence.repository.collection
 
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.mutations.collectionNameKey
 import com.quran.shared.mutations.trimLikeServer
 import com.quran.shared.persistence.model.AyahHighlightColor
 import com.quran.shared.persistence.model.highlightColorForCollectionName
+import com.quran.shared.syncv2.SyncStore
 import com.quran.shared.syncv2.db.Collection_ayah
 import com.quran.shared.syncv2.db.SyncV2Database
+import com.quran.shared.syncv2.types.CollectionAyahsType
 import com.quran.shared.syncv2.types.CollectionsType
 import com.quran.shared.syncv2.types.Verses
 import com.quran.shared.syncv2.db.Collection as CollectionRow
@@ -17,6 +20,7 @@ import com.quran.shared.syncv2.db.Collection as CollectionRow
  */
 internal class CollectionStore(private val database: SyncV2Database) {
     private val queries get() = database.collectionsQueries
+    private val syncStore = SyncStore(database)
 
     fun all(): List<CollectionRow> = queries.collectionsAll().executeAsList()
 
@@ -30,10 +34,13 @@ internal class CollectionStore(private val database: SyncV2Database) {
     fun favorites(): CollectionRow = queries.collectionDefault().executeAsOne()
 
     /** Adds a user collection; the name is stored trimmed like the server. */
-    fun insertUser(name: String, createdAt: Long, updatedAt: Long = createdAt): Long {
+    fun insertUser(name: String, createdAt: Long, updatedAt: Long = createdAt, actionId: String? = null): Long {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         val trimmed = name.trimLikeServer()
         queries.collectionInsert(trimmed, collectionNameKey(trimmed), 0, 0, 0, createdAt, updatedAt)
-        return queries.lastInsertId().executeAsOne()
+        val localId = queries.lastInsertId().executeAsOne()
+        syncStore.setPendingActionId(CollectionsType.TYPE_NAME, localId, normalizedActionId)
+        return localId
     }
 
     /**
@@ -51,6 +58,8 @@ internal class CollectionStore(private val database: SyncV2Database) {
 
     /** Deletes the collection and the verses in it. */
     fun delete(localId: Long) {
+        versesIn(localId).forEach { syncStore.clearPendingActionId(CollectionAyahsType.TYPE_NAME, it.local_id) }
+        syncStore.clearPendingActionId(CollectionsType.TYPE_NAME, localId)
         queries.collectionAyahsDeleteIn(localId)
         queries.collectionDelete(localId)
     }
@@ -81,15 +90,19 @@ internal class CollectionStore(private val database: SyncV2Database) {
         queries.collectionAyahFind(collectionLocalId, sura.toLong(), ayah.toLong()).executeAsOneOrNull()
 
     /** Adds the verse to the collection, dated [at]; returns false when it was already there. */
-    fun addVerse(collectionLocalId: Long, sura: Int, ayah: Int, at: Long): Boolean {
+    fun addVerse(collectionLocalId: Long, sura: Int, ayah: Int, at: Long, actionId: String? = null): Boolean {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         if (membership(collectionLocalId, sura, ayah) != null) return false
         queries.collectionAyahInsert(collectionLocalId, sura.toLong(), ayah.toLong(), at)
+        val localId = queries.lastInsertId().executeAsOne()
+        syncStore.setPendingActionId(CollectionAyahsType.TYPE_NAME, localId, normalizedActionId)
         return true
     }
 
     /** Removes the verse from the collection; returns false when it was not there. */
     fun removeVerse(collectionLocalId: Long, sura: Int, ayah: Int): Boolean {
         val membership = membership(collectionLocalId, sura, ayah) ?: return false
+        syncStore.clearPendingActionId(CollectionAyahsType.TYPE_NAME, membership.local_id)
         queries.collectionAyahDelete(membership.local_id)
         return true
     }
@@ -101,18 +114,22 @@ internal class CollectionStore(private val database: SyncV2Database) {
      */
     fun removeAllVerses(collectionLocalId: Long): Int =
         versesIn(collectionLocalId).filter { Verses.exists(it.sura.toInt(), it.ayah.toInt()) }
-            .onEach { queries.collectionAyahDelete(it.local_id) }
+            .onEach {
+                syncStore.clearPendingActionId(CollectionAyahsType.TYPE_NAME, it.local_id)
+                queries.collectionAyahDelete(it.local_id)
+            }
             .size
 
     /**
      * Highlights the verse in [color] and removes its other colors: one color per verse. Returns the membership,
      * which keeps its date when the verse already had this color.
      */
-    fun setHighlight(sura: Int, ayah: Int, color: AyahHighlightColor, at: Long): Collection_ayah {
+    fun setHighlight(sura: Int, ayah: Int, color: AyahHighlightColor, at: Long, actionId: String? = null): Collection_ayah {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         val target = highlightCollection(color, at)
         highlightCollections().values.filter { it.local_id != target.local_id }
             .forEach { removeVerse(it.local_id, sura, ayah) }
-        addVerse(target.local_id, sura, ayah, at)
+        addVerse(target.local_id, sura, ayah, at, normalizedActionId)
         return requireNotNull(membership(target.local_id, sura, ayah))
     }
 

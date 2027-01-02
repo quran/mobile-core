@@ -1,5 +1,6 @@
 package com.quran.shared.syncv2.types
 
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.mutations.ServerTextLimit
 import com.quran.shared.mutations.collapseServerWhitespace
 import com.quran.shared.mutations.trimLikeServer
@@ -12,6 +13,7 @@ import com.quran.shared.syncv2.Refs
 import com.quran.shared.syncv2.RemoteEntry
 import com.quran.shared.syncv2.RemoteItem
 import com.quran.shared.syncv2.State
+import com.quran.shared.syncv2.SyncStore
 import com.quran.shared.syncv2.SyncType
 import com.quran.shared.syncv2.db.SyncV2Database
 import com.quran.shared.syncv2.epochMillis
@@ -69,6 +71,7 @@ data class Note(
  */
 class NotesRepository(private val database: SyncV2Database) {
     private val type = NotesType(database)
+    private val syncStore = SyncStore(database)
 
     fun notes(): List<Note> = type.readAll().map { (localId, state) -> NotesType.toNote(localId, state) }
 
@@ -77,10 +80,13 @@ class NotesRepository(private val database: SyncV2Database) {
      * first millisecond after it that no other note has (one query): with the ranges, it is how a lost CREATE is
      * recognised.
      */
-    fun addNote(body: String, ranges: List<NoteRange>, at: Long): Long = database.transactionWithResult {
+    fun addNote(body: String, ranges: List<NoteRange>, at: Long, actionId: String? = null): Long = database.transactionWithResult {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         require(ranges.isNotEmpty()) { "a note needs a range" }
         val createdAt = database.notesQueries.freeCreatedAt(at).executeAsOne().free ?: at
-        type.insert(NotesType.noteState(body.trimLikeServer(), ranges, createdAt, createdAt))
+        val localId = type.insert(NotesType.noteState(body.trimLikeServer(), ranges, createdAt, createdAt))
+        syncStore.setPendingActionId(NotesType.TYPE_NAME, localId, normalizedActionId)
+        localId
     }
 
     fun updateNote(localId: Long, body: String, at: Long) = database.transaction {
@@ -103,7 +109,7 @@ class NotesRepository(private val database: SyncV2Database) {
  */
 class NotesType(private val database: SyncV2Database) : SyncType {
     private val queries get() = database.notesQueries
-    override val name = "NOTE"
+    override val name = TYPE_NAME
     override val ignoredFields = setOf(UPDATED_AT.name)
 
     override fun outboxKey(state: State) = "${state[CREATED_AT]}|${state[RANGES]}"
@@ -200,6 +206,7 @@ class NotesType(private val database: SyncV2Database) : SyncType {
         .joinToString(",") { "${it.start_sura}:${it.start_ayah}-${it.end_sura}:${it.end_ayah}" }
 
     companion object {
+        const val TYPE_NAME = "NOTE"
         private val BODY = Field.string("body")
         /** The ranges in order, as the server writes them (`2:255-2:256,3:18-3:18`). */
         private val RANGES = Field.string("ranges")

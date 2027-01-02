@@ -157,6 +157,49 @@ final class DataServiceIntegrationTests: XCTestCase {
     XCTAssertEqual(stored, [moved])
   }
 
+  func testActionIdAcceptanceAndValidation() async throws {
+    let service = database.quranDataService
+    let validUUID = "550E8400-E29B-41D4-A716-446655440000"
+
+    try await service.createNote(
+      body: "ActionId note",
+      startSura: 2,
+      startAyah: 255,
+      endSura: 2,
+      endAyah: 255,
+      timestamp: date(100),
+      actionId: validUUID
+    )
+    let collection = try await service.createCollection(named: "ActionId Study", timestamp: date(100), actionId: validUUID)
+    _ = try await service.addAyahBookmarkToCollection(
+      collectionID: collection.id, sura: 2, ayah: 255, timestamp: date(100), actionId: validUUID)
+    _ = try await service.setAyahHighlight(sura: 2, ayah: 255, color: .yellow, timestamp: date(100), actionId: validUUID)
+    _ = try await service.setAyahReadingBookmark(slot: .teal, sura: 2, ayah: 255, timestamp: date(100), actionId: validUUID)
+    _ = try await service.setPageReadingBookmark(
+      slot: .orange, page: 5, mushaf: .madani1440, timestamp: date(100), actionId: validUUID)
+    _ = try await service.addReadingBookmark(
+      slot: .red, name: "Memorization", place: .ayah(sura: 3, ayah: 18), timestamp: date(100), actionId: validUUID)
+    let session = try await service.addReadingSession(sura: 2, ayah: 255, timestamp: date(100), actionId: validUUID)
+    _ = try await service.updateReadingSession(id: session.id, sura: 3, ayah: 18, timestamp: date(200), actionId: validUUID)
+
+    do {
+      try await service.createNote(
+        body: "Invalid actionId note",
+        startSura: 1,
+        startAyah: 1,
+        endSura: 1,
+        endAyah: 1,
+        timestamp: date(300),
+        actionId: "not-a-uuid"
+      )
+      XCTFail("Expected invalid actionId to throw")
+    } catch MobileSyncDataError.invalidArgument {}
+
+    let notes = try await first(service.notesSequence()) ?? []
+    XCTAssertEqual(notes.count, 1)
+    XCTAssertEqual(notes.first?.body, "ActionId note")
+  }
+
   func testUnconfiguredAuthentication() async throws {
     let auth = database.authService
 

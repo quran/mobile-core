@@ -1,5 +1,6 @@
 package com.quran.shared.syncv2.types
 
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.syncv2.Field
 import com.quran.shared.syncv2.Change
 import com.quran.shared.syncv2.OutgoingMutation
@@ -7,6 +8,7 @@ import com.quran.shared.syncv2.Refs
 import com.quran.shared.syncv2.RemoteEntry
 import com.quran.shared.syncv2.RemoteItem
 import com.quran.shared.syncv2.State
+import com.quran.shared.syncv2.SyncStore
 import com.quran.shared.syncv2.SyncType
 import com.quran.shared.syncv2.db.SyncV2Database
 import com.quran.shared.syncv2.epochMillis
@@ -27,31 +29,44 @@ data class ReadingSession(val localId: Long, val sura: Int, val ayah: Int, val u
  */
 class ReadingSessionsRepository(private val database: SyncV2Database) {
     private val queries get() = database.sessionsQueries
+    private val syncStore = SyncStore(database)
 
     fun sessions(): List<ReadingSession> = queries.all().executeAsList()
         .map { ReadingSession(it.local_id, it.sura.toInt(), it.ayah.toInt(), it.updated_at) }
 
     /** Records a visit: a revisit bumps the existing session. */
-    fun addSession(sura: Int, ayah: Int, at: Long) = database.transaction {
+    fun addSession(sura: Int, ayah: Int, at: Long, actionId: String? = null) = database.transaction {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         val existing = queries.at(sura.toLong(), ayah.toLong()).executeAsOneOrNull()
-        if (existing == null) {
+        val localId = if (existing == null) {
             queries.insert(sura.toLong(), ayah.toLong(), at, at)
+            queries.lastInsertId().executeAsOne()
         } else {
             queries.update(sura.toLong(), ayah.toLong(), at, existing.local_id)
+            existing.local_id
         }
         prune(database)
+        if (queries.get(localId).executeAsOneOrNull() != null) {
+            syncStore.setPendingActionId(ReadingSessionsType.TYPE_NAME, localId, normalizedActionId)
+        }
     }
 
     /** Moves a session; a session already at the target is replaced (as the server does). */
     fun moveSession(localId: Long, sura: Int, ayah: Int, at: Long) = database.transaction {
         queries.at(sura.toLong(), ayah.toLong()).executeAsOneOrNull()
             ?.takeIf { it.local_id != localId }
-            ?.let { queries.delete(it.local_id) }
+            ?.let {
+                syncStore.clearPendingActionId(ReadingSessionsType.TYPE_NAME, it.local_id)
+                queries.delete(it.local_id)
+            }
         queries.update(sura.toLong(), ayah.toLong(), at, localId)
     }
 
     fun deleteSession(sura: Int, ayah: Int) {
-        queries.at(sura.toLong(), ayah.toLong()).executeAsOneOrNull()?.let { queries.delete(it.local_id) }
+        queries.at(sura.toLong(), ayah.toLong()).executeAsOneOrNull()?.let {
+            syncStore.clearPendingActionId(ReadingSessionsType.TYPE_NAME, it.local_id)
+            queries.delete(it.local_id)
+        }
     }
 
     companion object {
@@ -62,8 +77,12 @@ class ReadingSessionsRepository(private val database: SyncV2Database) {
          * [MAX_SESSIONS]. Every device ranks the same way: clientUpdatedAt descending, ties broken by verse.
          */
         fun prune(database: SyncV2Database) {
+            val syncStore = SyncStore(database)
             database.sessionsQueries.all().executeAsList().drop(MAX_SESSIONS)
-                .forEach { database.sessionsQueries.delete(it.local_id) }
+                .forEach {
+                    syncStore.clearPendingActionId(ReadingSessionsType.TYPE_NAME, it.local_id)
+                    database.sessionsQueries.delete(it.local_id)
+                }
         }
     }
 }
@@ -71,7 +90,7 @@ class ReadingSessionsRepository(private val database: SyncV2Database) {
 /** READING_SESSION: natural key = verse; the server upserts CREATEs by verse. */
 class ReadingSessionsType(private val database: SyncV2Database) : SyncType {
     private val queries get() = database.sessionsQueries
-    override val name = "READING_SESSION"
+    override val name = TYPE_NAME
     override val ignoredFields = setOf(CREATED_AT.name)
     /** A verse is one value: a local move and a remote move must never mix into a third verse. */
     override val mergeWholeObject = true
@@ -140,10 +159,11 @@ class ReadingSessionsType(private val database: SyncV2Database) : SyncType {
         put("clientUpdatedAt", isoTime(clock(state)))
     }
 
-    private companion object {
-        val SURA = Field.int("sura")
-        val AYAH = Field.int("ayah")
-        val UPDATED_AT = Field.long("updatedAt")
-        val CREATED_AT = Field.long("createdAt")
+    companion object {
+        const val TYPE_NAME = "READING_SESSION"
+        private val SURA = Field.int("sura")
+        private val AYAH = Field.int("ayah")
+        private val UPDATED_AT = Field.long("updatedAt")
+        private val CREATED_AT = Field.long("createdAt")
     }
 }

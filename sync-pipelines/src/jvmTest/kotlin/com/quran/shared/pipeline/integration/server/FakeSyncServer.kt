@@ -1,5 +1,6 @@
 package com.quran.shared.pipeline.integration.server
 
+import com.quran.shared.mutations.ActionId
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.serialization.json.Json
@@ -25,7 +26,8 @@ data class RequestRecord(
     val query: Map<String, String>,
     val body: JsonObject?,
     val status: Int,
-    val response: String?
+    val response: String?,
+    val actionId: String? = null
 ) {
     val mutations: List<JsonObject> get() = (body?.get("mutations") as? JsonArray)?.map { it as JsonObject }.orEmpty()
 }
@@ -198,8 +200,21 @@ class FakeSyncServer : AutoCloseable {
             exchange.requestMethod, tokenInfo?.account, tokenInfo?.device, query,
             ((body as? JsonObject)?.get("mutations") as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
         )
+        val rawActionIdHeader = exchange.requestHeaders.entries
+            .firstOrNull { it.key.equals(ActionId.HEADER_NAME, ignoreCase = true) }
+            ?.value?.firstOrNull()
+        var resolvedActionId: String? = null
         fun record(status: Int, response: String?) = synchronized(log) {
-            log += RequestRecord(request.method, request.device, request.account, query, body as? JsonObject, status, response)
+            log += RequestRecord(
+                request.method,
+                request.device,
+                request.account,
+                query,
+                body as? JsonObject,
+                status,
+                response,
+                actionId = resolvedActionId ?: rawActionIdHeader
+            )
         }
         try {
             if (faults.take<ServerFaults.Action.Drop>(request) != null) {
@@ -218,10 +233,19 @@ class FakeSyncServer : AutoCloseable {
                 respond(exchange, 200, text)
                 return
             }
+            // Mirrors app.use(actionIdMiddleware) in apps/api/src/app.ts: validates x-action-id
+            // before route handlers (422 ValidationError with details.actionId = INVALID).
+            resolvedActionId = parseActionIdHeader(exchange)
             val account = authenticate(tokenInfo)
             val (status, response, head) = when (exchange.requestMethod) {
                 "GET" -> Triple(200, synchronized(lock) { handleGet(account, request) }, null)
-                "POST" -> handlePost(account, request, body, exchange.requestHeaders.getFirst("x-client-id") ?: "unknown-client")
+                "POST" -> handlePost(
+                    account,
+                    request,
+                    body,
+                    exchange.requestHeaders.getFirst("x-client-id") ?: "unknown-client",
+                    resolvedActionId
+                )
                 else -> throw HttpError(404, "NotFoundError", "Not found")
             }
             val lost = if (request.isPost) faults.take<ServerFaults.Action.Lose>(request) else null
@@ -346,7 +370,13 @@ class FakeSyncServer : AutoCloseable {
     // endregion
 
     // region POST
-    private fun handlePost(account: FakeAccount, request: FakeRequest, body: JsonElement?, clientId: String): Triple<Int, String, Long> {
+    private fun handlePost(
+        account: FakeAccount,
+        request: FakeRequest,
+        body: JsonElement?,
+        clientId: String,
+        requestActionId: String?
+    ): Triple<Int, String, Long> {
         val lastMutationAt = request.query["lastMutationAt"]
             ?: throw HttpError(422, "ValidationError", "\"lastMutationAt\" is required", buildJsonObject { put("lastMutationAt", "MISSING") })
         val expected = lastMutationAt.toLongOrNull() ?: throw validationError("\"lastMutationAt\" must be a number")
@@ -369,7 +399,10 @@ class FakeSyncServer : AutoCloseable {
                     current = mutation
                     if (rejection?.first === mutation) throw rejection.second
                     val operationTime = clock.now()
-                    val resourceId = applier.apply(mutation)
+                    // Mirrors users-backend#2749 postSync/index.ts:154-159:
+                    // propagate request-level x-action-id only when mutations.length === 1 and CREATE.
+                    val effectiveActionId = requestActionId.takeIf { mutations.size == 1 && mutation.type == "CREATE" }
+                    val resourceId = applier.apply(mutation, effectiveActionId)
                     Processed(mutation, resourceId, operationTime)
                 }
                 val response = success(buildJsonObject {
@@ -452,6 +485,34 @@ class FakeSyncServer : AutoCloseable {
     private fun parseQuery(raw: String?): Map<String, String> = raw.orEmpty().split("&").filter { it.isNotEmpty() }.associate {
         val parts = it.split("=", limit = 2)
         URLDecoder.decode(parts[0], Charsets.UTF_8) to URLDecoder.decode(parts.getOrElse(1) { "" }, Charsets.UTF_8)
+    }
+
+    /** Mirrors `apps/api/src/middlewares/action-id.ts`: absent -> null, valid UUIDv4 -> lowercase, else 422. */
+    private fun parseActionIdHeader(exchange: HttpExchange): String? {
+        val values = exchange.requestHeaders.entries
+            .filter { it.key.equals(ActionId.HEADER_NAME, ignoreCase = true) }
+            .flatMap { it.value }
+        if (values.isEmpty()) return null
+        var resolved: String? = null
+        for (raw in values) {
+            val normalized = ActionId.normalizeOrNull(raw)
+                ?: throw HttpError(
+                    422,
+                    "ValidationError",
+                    "${ActionId.HEADER_NAME} header must be a valid UUIDv4",
+                    buildJsonObject { put("actionId", "INVALID") }
+                )
+            if (resolved != null && resolved != normalized) {
+                throw HttpError(
+                    422,
+                    "ValidationError",
+                    "${ActionId.HEADER_NAME} header contains conflicting values",
+                    buildJsonObject { put("actionId", "INVALID") }
+                )
+            }
+            resolved = normalized
+        }
+        return resolved
     }
     // endregion
 

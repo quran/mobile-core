@@ -42,7 +42,7 @@ data class CollectionVerse(val collectionLocalId: Long, val sura: Int, val ayah:
 class CollectionAyahsType(private val database: SyncV2Database, collections: CollectionsType) : SyncType {
     private val queries get() = database.collectionsQueries
     private val logger = mobileSyncLogger("SyncV2CollectionAyahs")
-    override val name = "COLLECTION_AYAH"
+    override val name = TYPE_NAME
     override val parent = ParentRef(COLLECTION, collections)
 
     override val ignoredFields = setOf(ADDED_AT.name)
@@ -223,15 +223,16 @@ class CollectionAyahsType(private val database: SyncV2Database, collections: Col
         queries.remoteAyahBookmarkPut(bookmarkId, sura.toLong(), ayah.toLong())
     }
 
-    private companion object {
-        val COLLECTION = Field.long("collection")
-        val SURA = Field.int("sura")
-        val AYAH = Field.int("ayah")
-        val ADDED_AT = Field.long("addedAt")
-        const val RESOURCE = "COLLECTION_BOOKMARK"
-        const val BOOKMARK = "BOOKMARK"
-        const val FAVORITES_ID = CollectionsType.DEFAULT_COLLECTION_ID
-        val CLIENT_TIMES = listOf("clientCreatedAt", "clientUpdatedAt")
-        val MUSHAF = ServerMushaf.QCF_V2.id
+    companion object {
+        const val TYPE_NAME = "COLLECTION_AYAH"
+        private val COLLECTION = Field.long("collection")
+        private val SURA = Field.int("sura")
+        private val AYAH = Field.int("ayah")
+        private val ADDED_AT = Field.long("addedAt")
+        private const val RESOURCE = "COLLECTION_BOOKMARK"
+        private const val BOOKMARK = "BOOKMARK"
+        private const val FAVORITES_ID = CollectionsType.DEFAULT_COLLECTION_ID
+        private val CLIENT_TIMES = listOf("clientCreatedAt", "clientUpdatedAt")
+        private val MUSHAF = ServerMushaf.QCF_V2.id
     }
 }

@@ -3,6 +3,7 @@ package com.quran.shared.persistence.repository.readingsession.repository
 import app.cash.sqldelight.coroutines.asFlow
 import com.quran.shared.di.AppScope
 import com.quran.shared.logging.mobileSyncLogger
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.persistence.model.ReadingSession
 import com.quran.shared.persistence.repository.readingsession.ReadingSessionStore
 import com.quran.shared.persistence.util.PlatformDateTime
@@ -41,25 +42,49 @@ class ReadingSessionsRepositoryImpl(
         }
 
     override suspend fun addReadingSession(sura: Int, ayah: Int): ReadingSession =
-        addReadingSession(sura, ayah, currentPlatformDateTime())
+        addReadingSession(sura, ayah, currentPlatformDateTime(), actionId = null)
 
-    override suspend fun addReadingSession(sura: Int, ayah: Int, timestamp: PlatformDateTime): ReadingSession {
+    override suspend fun addReadingSession(sura: Int, ayah: Int, timestamp: PlatformDateTime): ReadingSession =
+        addReadingSession(sura, ayah, timestamp, actionId = null)
+
+    override suspend fun addReadingSession(sura: Int, ayah: Int, actionId: String?): ReadingSession =
+        addReadingSession(sura, ayah, currentPlatformDateTime(), actionId)
+
+    override suspend fun addReadingSession(
+        sura: Int,
+        ayah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
+    ): ReadingSession {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         logger.i { "Adding reading session" }
         val at = timestamp.toEpochMillisecondsFromPlatform()
         return withContext(Dispatchers.IO) {
-            database.transactionWithResult { visit(sura, ayah, at) }
+            database.transactionWithResult { visit(sura, ayah, at, normalizedActionId) }
         }
     }
 
     override suspend fun updateReadingSession(id: String, sura: Int, ayah: Int): ReadingSession =
-        updateReadingSession(id, sura, ayah, currentPlatformDateTime())
+        updateReadingSession(id, sura, ayah, currentPlatformDateTime(), actionId = null)
 
     override suspend fun updateReadingSession(
         id: String,
         sura: Int,
         ayah: Int,
         timestamp: PlatformDateTime
+    ): ReadingSession = updateReadingSession(id, sura, ayah, timestamp, actionId = null)
+
+    override suspend fun updateReadingSession(id: String, sura: Int, ayah: Int, actionId: String?): ReadingSession =
+        updateReadingSession(id, sura, ayah, currentPlatformDateTime(), actionId)
+
+    override suspend fun updateReadingSession(
+        id: String,
+        sura: Int,
+        ayah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): ReadingSession {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         logger.i { "Updating reading session" }
         val at = timestamp.toEpochMillisecondsFromPlatform()
         return withContext(Dispatchers.IO) {
@@ -69,7 +94,7 @@ class ReadingSessionsRepositoryImpl(
                     // A sync, the prune, a delete or a reset removed the session the caller still holds; record the
                     // visit so the reader's place is kept, and the caller adopts the returned id.
                     logger.i { "Recording a visit for a missing reading session" }
-                    return@transactionWithResult visit(sura, ayah, at)
+                    return@transactionWithResult visit(sura, ayah, at, normalizedActionId)
                 }
                 val kept = store.move(existing.local_id, sura, ayah, at)
                 requireNotNull(store.get(kept)) { "Expected active reading session id=$kept after update." }.toReadingSession()
@@ -78,8 +103,8 @@ class ReadingSessionsRepositoryImpl(
     }
 
     /** Records a visit at the verse. Callers run it in a transaction. */
-    private fun visit(sura: Int, ayah: Int, at: Long): ReadingSession {
-        val localId = store.visit(sura, ayah, at)
+    private fun visit(sura: Int, ayah: Int, at: Long, actionId: String?): ReadingSession {
+        val localId = store.visit(sura, ayah, at, actionId = actionId)
         // A visit older than the newest twenty is pruned at once; it is still the session that was added.
         return store.get(localId)?.toReadingSession()
             ?: ReadingSession(sura, ayah, Instant.fromEpochMilliseconds(at).toPlatform(), localId.toString())

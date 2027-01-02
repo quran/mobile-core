@@ -1,5 +1,6 @@
 package com.quran.shared.persistence.repository.bookmark.repository
 
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.persistence.model.BookmarkCollectionsReplacementResult
 import com.quran.shared.persistence.util.PlatformDateTime
 import com.rickclephas.kmp.nativecoroutines.NativeCoroutines
@@ -36,4 +37,39 @@ interface BookmarksRepository {
         collectionIds: List<String>,
         timestamp: PlatformDateTime
     ): BookmarkCollectionsReplacementResult
+
+    /**
+     * Replaces an ayah bookmark's saved collection memberships and attaches an optional validated
+     * lowercase UUIDv4 [actionId] to any newly created memberships for sync attribution.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun replaceAyahBookmarkCollections(
+        sura: Int,
+        ayah: Int,
+        collectionIds: List<String>,
+        actionId: String?
+    ): BookmarkCollectionsReplacementResult {
+        ActionId.requireValidOrNull(actionId)
+        return replaceAyahBookmarkCollections(sura, ayah, collectionIds)
+    }
+
+    /**
+     * Replaces an ayah bookmark's saved collection memberships with an explicit [timestamp] and
+     * optional validated lowercase UUIDv4 [actionId] on newly created memberships.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun replaceAyahBookmarkCollections(
+        sura: Int,
+        ayah: Int,
+        collectionIds: List<String>,
+        timestamp: PlatformDateTime,
+        actionId: String?
+    ): BookmarkCollectionsReplacementResult {
+        ActionId.requireValidOrNull(actionId)
+        return replaceAyahBookmarkCollections(sura, ayah, collectionIds, timestamp)
+    }
 }
