@@ -84,12 +84,15 @@ class UniquenessRepair(
     private fun link(local: MergeItem, target: MergeItem) {
         target.working = merger.fieldMerge(null, local.working!!, target.working!!)
         val localId = local.localId
+        val localPendingActionId = local.pendingActionId
         local.working = null
         local.heldReason = null
+        local.pendingActionId = null
         if (localId == null) return
         if (target.localId == null) {
             target.localId = localId
             target.original = local.original
+            target.pendingActionId = localPendingActionId
             local.localId = null
         } else {
             repointChildren(type, localId, target.localId!!)

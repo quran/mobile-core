@@ -18,7 +18,7 @@ internal class AccountRules(account: FakeAccount, ownerOf: (String) -> String?, 
 internal class MutationApplier(private val rules: AccountRules, private val clientId: String) {
 
     /** Applies [mutation] and returns the resource id the POST response reports (empty when there is none). */
-    fun apply(mutation: ValidatedMutation): String? {
+    fun apply(mutation: ValidatedMutation, actionId: String? = null): String? {
         val data = mutation.data
         val id = mutation.resourceId
         val times = ClientTimes.of(data)
@@ -27,7 +27,7 @@ internal class MutationApplier(private val rules: AccountRules, private val clie
             "COLLECTION" to "UPDATE" -> id.also { rules.collections.renameCollection(id!!, data!!.text("name")!!, times) }
             "COLLECTION" to "DELETE" -> id.also { rules.collections.deleteCollection(id!!) }
             "BOOKMARK" to "CREATE" -> rules.collections.addBookmark(
-                location(data!!), times, isReading = (data["isReading"] as? JsonPrimitive)?.booleanOrNull
+                location(data!!), times, isReading = (data["isReading"] as? JsonPrimitive)?.booleanOrNull, actionId = actionId
             )
             "BOOKMARK" to "DELETE" -> id.also { rules.collections.deleteBookmark(id!!) }
             "COLLECTION_BOOKMARK" to "CREATE" ->
@@ -44,7 +44,8 @@ internal class MutationApplier(private val rules: AccountRules, private val clie
                 ranges = (data["ranges"] as JsonArray).map { (it as JsonPrimitive).content },
                 source = clientId,
                 times = times,
-                saveToQR = (data["saveToQR"] as? JsonPrimitive)?.booleanOrNull ?: false
+                saveToQR = (data["saveToQR"] as? JsonPrimitive)?.booleanOrNull ?: false,
+                actionId = actionId
             )
             "NOTE" to "UPDATE" -> id.also { rules.notes.updateNote(id!!, data!!.text("body")!!, times) }
             "NOTE" to "DELETE" -> id.also { rules.notes.deleteNote(id!!) }

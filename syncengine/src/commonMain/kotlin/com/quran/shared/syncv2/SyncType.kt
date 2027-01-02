@@ -38,12 +38,19 @@ sealed interface RemoteItem {
     data class Unresolved(override val remoteId: String, val reason: String, override val timestamp: Long) : RemoteItem
 }
 
-/** A mutation the engine POSTs. [resourceId] is null for creates and for key-based deletes. */
+/**
+ * A mutation the engine POSTs. [resourceId] is null for creates and for key-based deletes.
+ * [actionId] is an optional lowercase RFC 4122 UUIDv4 identifying an originating local CREATE
+ * action (`users-backend#2749`). It is never written into [data] (sync Joi schemas forbid unknown
+ * keys); [SyncApi.post] sends it as the `x-action-id` HTTP header only on single-mutation CREATE
+ * requests and omits the header otherwise.
+ */
 data class OutgoingMutation(
     val type: String,
     val resource: String,
     val resourceId: String?,
-    val data: JsonObject?
+    val data: JsonObject?,
+    val actionId: String? = null
 )
 
 /** The server's answer to one POSTed mutation (it echoes the request data, not the stored state). */

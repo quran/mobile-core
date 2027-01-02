@@ -2,6 +2,7 @@ package com.quran.shared.persistence.repository.readingbookmark.repository
 
 import app.cash.sqldelight.coroutines.asFlow
 import com.quran.shared.di.AppScope
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.persistence.ReadingBookmarkInUseException
 import com.quran.shared.persistence.TextLengthField
 import com.quran.shared.persistence.model.Mushaf
@@ -48,28 +49,69 @@ class ReadingBookmarksRepositoryImpl(
         database.readingBookmarksQueries.all().asFlow().map { getReadingBookmarks(mushaf) }
 
     override suspend fun setAyahReadingBookmark(slot: ReadingBookmarkSlot, sura: Int, ayah: Int): ReadingBookmark =
-        setAyahReadingBookmark(slot, sura, ayah, currentPlatformDateTime())
+        setAyahReadingBookmark(slot, sura, ayah, currentPlatformDateTime(), actionId = null)
 
     override suspend fun setAyahReadingBookmark(
         slot: ReadingBookmarkSlot,
         sura: Int,
         ayah: Int,
         timestamp: PlatformDateTime
-    ): ReadingBookmark = write(mushaf = null) {
-        store.setLocation(slot, ReadingLocation.ayah(sura, ayah), timestamp.toEpochMillisecondsFromPlatform())
+    ): ReadingBookmark = setAyahReadingBookmark(slot, sura, ayah, timestamp, actionId = null)
+
+    override suspend fun setAyahReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        sura: Int,
+        ayah: Int,
+        actionId: String?
+    ): ReadingBookmark = setAyahReadingBookmark(slot, sura, ayah, currentPlatformDateTime(), actionId)
+
+    override suspend fun setAyahReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        sura: Int,
+        ayah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
+    ): ReadingBookmark {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
+        return write(mushaf = null) {
+            store.setLocation(
+                slot,
+                ReadingLocation.ayah(sura, ayah),
+                timestamp.toEpochMillisecondsFromPlatform(),
+                normalizedActionId
+            )
+        }
     }
 
     override suspend fun setPageReadingBookmark(slot: ReadingBookmarkSlot, page: Int, mushaf: Mushaf): ReadingBookmark =
-        setPageReadingBookmark(slot, page, mushaf, currentPlatformDateTime())
+        setPageReadingBookmark(slot, page, mushaf, currentPlatformDateTime(), actionId = null)
 
     override suspend fun setPageReadingBookmark(
         slot: ReadingBookmarkSlot,
         page: Int,
         mushaf: Mushaf,
         timestamp: PlatformDateTime
+    ): ReadingBookmark = setPageReadingBookmark(slot, page, mushaf, timestamp, actionId = null)
+
+    override suspend fun setPageReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        page: Int,
+        mushaf: Mushaf,
+        actionId: String?
+    ): ReadingBookmark = setPageReadingBookmark(slot, page, mushaf, currentPlatformDateTime(), actionId)
+
+    override suspend fun setPageReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        page: Int,
+        mushaf: Mushaf,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): ReadingBookmark {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         val location = ReadingBookmarkPageMapper.serverLocation(page, mushaf)
-        return write(mushaf) { store.setLocation(slot, location, timestamp.toEpochMillisecondsFromPlatform()) }
+        return write(mushaf) {
+            store.setLocation(slot, location, timestamp.toEpochMillisecondsFromPlatform(), normalizedActionId)
+        }
     }
 
     override suspend fun renameReadingBookmark(slot: ReadingBookmarkSlot, name: String?, mushaf: Mushaf): ReadingBookmark =
@@ -93,7 +135,16 @@ class ReadingBookmarksRepositoryImpl(
         name: String,
         place: ReadingBookmarkPlace?,
         timestamp: PlatformDateTime
+    ): ReadingBookmark = addReadingBookmark(slot, name, place, timestamp, actionId = null)
+
+    override suspend fun addReadingBookmark(
+        slot: ReadingBookmarkSlot,
+        name: String,
+        place: ReadingBookmarkPlace?,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): ReadingBookmark {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         requireServerTextLength(TextLengthField.READING_BOOKMARK_NAME, name)
         val location = when (place) {
             is ReadingBookmarkPlace.Ayah -> ReadingLocation.ayah(place.sura, place.ayah)
@@ -102,7 +153,7 @@ class ReadingBookmarksRepositoryImpl(
         }
         return write((place as? ReadingBookmarkPlace.Page)?.mushaf) {
             if (store.get(slot)?.isInUse == true) throw ReadingBookmarkInUseException(slot)
-            store.add(slot, name, location, timestamp.toEpochMillisecondsFromPlatform())
+            store.add(slot, name, location, timestamp.toEpochMillisecondsFromPlatform(), normalizedActionId)
         }
     }
 

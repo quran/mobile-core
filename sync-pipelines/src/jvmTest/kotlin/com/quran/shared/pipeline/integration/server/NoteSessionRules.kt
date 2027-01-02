@@ -30,14 +30,16 @@ internal class NoteSessionRules(
         source: String,
         times: ClientTimes,
         saveToQR: Boolean = false,
-        attachedEntities: List<JsonObject> = emptyList()
+        attachedEntities: List<JsonObject> = emptyList(),
+        actionId: String? = null
     ): String {
         val stored = ranges.map(Verses::normalizeRange)
         val id = account.newId("note")
         val createdAt = times.createdAt ?: account.now()
         account.notes[id] = ServerNote(
             id, body, stored, source, saveToQR, attachedEntities = attachedEntities,
-            clientCreatedAt = createdAt, clientUpdatedAt = times.updatedAt ?: createdAt
+            clientCreatedAt = createdAt, clientUpdatedAt = times.updatedAt ?: createdAt,
+            actionId = actionId
         )
         account.log("NOTE", id, LogKind.CREATE)
         return id

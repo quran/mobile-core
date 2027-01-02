@@ -3,6 +3,7 @@ package com.quran.shared.persistence.repository.note.repository
 import app.cash.sqldelight.coroutines.asFlow
 import com.quran.shared.di.AppScope
 import com.quran.shared.logging.mobileSyncLogger
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.mutations.trimLikeServer
 import com.quran.shared.persistence.TextLengthField
 import com.quran.shared.persistence.model.Note
@@ -46,7 +47,7 @@ class NotesRepositoryImpl(
         }
 
     override suspend fun addNote(body: String, startSura: Int, startAyah: Int, endSura: Int, endAyah: Int): Note =
-        addNote(body, startSura, startAyah, endSura, endAyah, currentPlatformDateTime())
+        addNote(body, startSura, startAyah, endSura, endAyah, currentPlatformDateTime(), actionId = null)
 
     override suspend fun addNote(
         body: String,
@@ -55,13 +56,38 @@ class NotesRepositoryImpl(
         endSura: Int,
         endAyah: Int,
         timestamp: PlatformDateTime
+    ): Note = addNote(body, startSura, startAyah, endSura, endAyah, timestamp, actionId = null)
+
+    override suspend fun addNote(
+        body: String,
+        startSura: Int,
+        startAyah: Int,
+        endSura: Int,
+        endAyah: Int,
+        actionId: String?
+    ): Note = addNote(body, startSura, startAyah, endSura, endAyah, currentPlatformDateTime(), actionId)
+
+    override suspend fun addNote(
+        body: String,
+        startSura: Int,
+        startAyah: Int,
+        endSura: Int,
+        endAyah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): Note {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         logger.i { "Adding note" }
         requireServerTextLength(TextLengthField.NOTE_BODY, body)
         val at = timestamp.toEpochMillisecondsFromPlatform()
         return withContext(Dispatchers.IO) {
             database.transactionWithResult {
-                val localId = store.insert(body, listOf(StoredNoteRange(startSura, startAyah, endSura, endAyah)), at)
+                val localId = store.insert(
+                    body,
+                    listOf(StoredNoteRange(startSura, startAyah, endSura, endAyah)),
+                    at,
+                    actionId = normalizedActionId
+                )
                 requireNotNull(store.get(localId)) { "Expected note after insert." }.toNote()
             }
         }

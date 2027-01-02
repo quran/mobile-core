@@ -1,5 +1,6 @@
 package com.quran.shared.syncv2.fake
 
+import com.quran.shared.mutations.ActionId
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.serialization.json.Json
@@ -31,6 +32,8 @@ class FakeSyncServer : AutoCloseable {
     val url: String get() = "http://127.0.0.1:${server.address.port}"
     val postBodies = mutableListOf<JsonObject>()
     val postStatuses = mutableListOf<Int>()
+    /** Normalized `x-action-id` HTTP header received on each POST (null when omitted). */
+    val postActionIds = mutableListOf<String?>()
     /** Every request in order, as "GET" or "POST". */
     val requests = mutableListOf<String>()
     var getCount = 0
@@ -81,9 +84,19 @@ class FakeSyncServer : AutoCloseable {
             try {
                 synchronized(this) {
                     requests += exchange.requestMethod
+                    val requestActionId = try {
+                        parseActionIdHeader(exchange)
+                    } catch (error: HttpError) {
+                        if (exchange.requestMethod == "POST") {
+                            postStatuses += error.status
+                            postActionIds += exchange.requestHeaders.getFirst(ActionId.HEADER_NAME)
+                        }
+                        respond(exchange, error.status, errorBody(error, null))
+                        return@synchronized
+                    }
                     when (exchange.requestMethod) {
                         "GET" -> handleGet(exchange)
-                        "POST" -> handlePost(exchange)
+                        "POST" -> handlePost(exchange, requestActionId)
                         else -> respond(exchange, 405, "{}")
                     }
                 }
@@ -200,11 +213,12 @@ class FakeSyncServer : AutoCloseable {
         put("timestamp", row.lastChangeAt)
     }
 
-    private fun handlePost(exchange: HttpExchange) {
+    private fun handlePost(exchange: HttpExchange, requestActionId: String?) {
         val account = account(bearer(exchange))
         val expected = Regex("lastMutationAt=(-?\\d+)").find(exchange.requestURI.query.orEmpty())?.groupValues?.get(1)?.toLong()
         val body = json.parseToJsonElement(exchange.requestBody.readBytes().decodeToString()).jsonObject
         postBodies += body
+        postActionIds += requestActionId
         if (dropNextPost) {
             dropNextPost = false
             postStatuses += -1
@@ -245,7 +259,10 @@ class FakeSyncServer : AutoCloseable {
                 val resourceId = mutation.str("resourceId")
                 // The response echoes the request data as Joi left it, not the stored state.
                 val data = validated[i]
-                val id = rules.apply(resource, type, resourceId, data)
+                // Mirrors users-backend#2749 postSync/index.ts:154-159: propagate x-action-id only
+                // on single-mutation CREATE batches.
+                val effectiveActionId = requestActionId.takeIf { mutations.size == 1 && type == "CREATE" }
+                val id = rules.apply(resource, type, resourceId, data, effectiveActionId)
                 buildJsonObject {
                     put("type", type)
                     put("resource", resource)
@@ -308,6 +325,34 @@ class FakeSyncServer : AutoCloseable {
             put("requestId", "req-${postStatuses.size}")
             put("details", backend)
         }.toString()
+    }
+
+    /** Mirrors `apps/api/src/middlewares/action-id.ts`: absent -> null, valid UUIDv4 -> lowercase, else 422. */
+    private fun parseActionIdHeader(exchange: HttpExchange): String? {
+        val values = exchange.requestHeaders.entries
+            .filter { it.key.equals(ActionId.HEADER_NAME, ignoreCase = true) }
+            .flatMap { it.value }
+        if (values.isEmpty()) return null
+        var resolved: String? = null
+        for (raw in values) {
+            val normalized = ActionId.normalizeOrNull(raw)
+                ?: throw HttpError(
+                    422,
+                    "ValidationError",
+                    "${ActionId.HEADER_NAME} header must be a valid UUIDv4",
+                    mapOf("actionId" to "INVALID")
+                )
+            if (resolved != null && resolved != normalized) {
+                throw HttpError(
+                    422,
+                    "ValidationError",
+                    "${ActionId.HEADER_NAME} header contains conflicting values",
+                    mapOf("actionId" to "INVALID")
+                )
+            }
+            resolved = normalized
+        }
+        return resolved
     }
 
     private fun bearer(exchange: HttpExchange): String =

@@ -21,7 +21,7 @@ class SyncStoreTest {
     /** The parser's error quotes the text it read, and an error can reach the logs. */
     @Test
     fun `stored JSON that doesn't parse fails without quoting it`() {
-        database.sync_itemQueries.upsert("NOTE", 1, null, null, "BODY_LENGTH", "{\"body\": \"$SECRET", null)
+        database.sync_itemQueries.upsert("NOTE", 1, null, null, "BODY_LENGTH", "{\"body\": \"$SECRET", null, null)
         database.sync_itemQueries.metaSet("outbox", "[{\"account\": \"$SECRET")
 
         listOf(

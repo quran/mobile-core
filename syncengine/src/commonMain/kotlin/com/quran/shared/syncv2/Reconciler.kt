@@ -98,6 +98,7 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
                 heldReason = row.heldReason,
                 heldState = row.heldState,
                 heldUntil = row.heldUntil,
+                pendingActionId = row.pendingActionId,
                 ownPush = remoteItem is RemoteItem.Upsert && remoteItem.timestamp <= ownHead
             )
         }
@@ -127,7 +128,7 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
             if (rows[localId]?.base != null) return@forEach
             val tombstone = type.naturalKey(state)?.let(tombstones::remove) ?: return@forEach
             store.remove(type.name, tombstone.localId)
-            store.put(type.name, SyncRow(localId, tombstone.remoteId, tombstone.base))
+            store.put(type.name, SyncRow(localId, tombstone.remoteId, tombstone.base, pendingActionId = rows[localId]?.pendingActionId))
             repointChildBases(type, tombstone.localId, localId)
             // Deleted and added again: an edit, even when the state equals base, so a remote delete doesn't win.
             revived += localId
@@ -273,7 +274,8 @@ class Reconciler(private val store: SyncStore, private val types: List<SyncType>
                 ?: return@forEach
             // A hold lasts while there is something to push: a working row, or a tombstone (a held DELETE).
             val held = item.heldReason?.takeIf { item.working != null || item.base != null }
-            val row = SyncRow(localId, item.remoteId, item.base, held, item.heldState, item.heldUntil)
+            val pendingActionId = item.pendingActionId?.takeIf { item.base == null && item.working != null }
+            val row = SyncRow(localId, item.remoteId, item.base, held, item.heldState, item.heldUntil, pendingActionId)
             store.put(type.name, if (held == null) row.unheld() else row)
         }
         restoredParents[type.name] = restored

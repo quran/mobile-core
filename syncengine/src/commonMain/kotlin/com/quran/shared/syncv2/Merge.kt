@@ -21,6 +21,7 @@ class MergeItem(
     var heldReason: String? = null,
     var heldState: State? = null,
     val heldUntil: Long? = null,
+    var pendingActionId: String? = null,
     var localEdit: Boolean = false,
     var remoteChildEdit: Boolean = false,
     var ownPush: Boolean = false,

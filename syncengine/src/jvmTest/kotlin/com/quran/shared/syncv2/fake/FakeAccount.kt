@@ -37,11 +37,19 @@ data class FBookmark(
     val inDefault: Boolean,
     val isReading: Boolean = false,
     val createdAt: String,
-    val updatedAt: String
+    val updatedAt: String,
+    val actionId: String? = null
 )
 data class FMembership(val collectionId: String, val bookmarkId: String, val createdAt: String, val updatedAt: String = createdAt)
 data class FSession(val chapter: Int, val verse: Int, val createdAt: String, val updatedAt: String)
-data class FNote(val body: String, val ranges: List<String>, val createdAt: String, val updatedAt: String, val archivedAt: String? = null)
+data class FNote(
+    val body: String,
+    val ranges: List<String>,
+    val createdAt: String,
+    val updatedAt: String,
+    val archivedAt: String? = null,
+    val actionId: String? = null
+)
 
 /**
  * A reading bookmark slot; a cleared one has no location. Like the backend it stores the bookmark [group]; it also

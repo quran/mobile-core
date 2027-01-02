@@ -2,6 +2,7 @@ package com.quran.shared.persistence.repository.bookmark.repository
 
 import com.quran.shared.di.AppScope
 import com.quran.shared.logging.mobileSyncLogger
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.persistence.model.BookmarkCollectionsReplacementResult
 import com.quran.shared.persistence.repository.collection.CollectionStore
 import com.quran.shared.persistence.repository.collection.isHighlight
@@ -31,14 +32,33 @@ class BookmarksRepositoryImpl(
         sura: Int,
         ayah: Int,
         collectionIds: List<String>
-    ): BookmarkCollectionsReplacementResult = replaceAyahBookmarkCollections(sura, ayah, collectionIds, currentPlatformDateTime())
+    ): BookmarkCollectionsReplacementResult =
+        replaceAyahBookmarkCollections(sura, ayah, collectionIds, currentPlatformDateTime(), actionId = null)
 
     override suspend fun replaceAyahBookmarkCollections(
         sura: Int,
         ayah: Int,
         collectionIds: List<String>,
         timestamp: PlatformDateTime
+    ): BookmarkCollectionsReplacementResult =
+        replaceAyahBookmarkCollections(sura, ayah, collectionIds, timestamp, actionId = null)
+
+    override suspend fun replaceAyahBookmarkCollections(
+        sura: Int,
+        ayah: Int,
+        collectionIds: List<String>,
+        actionId: String?
+    ): BookmarkCollectionsReplacementResult =
+        replaceAyahBookmarkCollections(sura, ayah, collectionIds, currentPlatformDateTime(), actionId)
+
+    override suspend fun replaceAyahBookmarkCollections(
+        sura: Int,
+        ayah: Int,
+        collectionIds: List<String>,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): BookmarkCollectionsReplacementResult {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         val at = timestamp.toEpochMillisecondsFromPlatform()
         val requested = collectionIds.map(String::trim).filter(String::isNotEmpty).toSet()
         logger.i { "Replacing ayah bookmark collection memberships" }
@@ -51,7 +71,7 @@ class BookmarksRepositoryImpl(
                 }.toSet()
                 val highlights = store.highlightCollections().values.map { it.local_id }.toSet()
                 val current = store.membershipsOf(sura, ayah).map { it.collection_local_id }.filter { it !in highlights }.toSet()
-                (desired - current).forEach { store.addVerse(it, sura, ayah, at) }
+                (desired - current).forEach { store.addVerse(it, sura, ayah, at, normalizedActionId) }
                 (current - desired).forEach { store.removeVerse(it, sura, ayah) }
                 val bookmark = if (desired.isEmpty()) null else AyahBookmarkDates(store.allVerses(), highlights).ayahBookmark(sura, ayah)
                 BookmarkCollectionsReplacementResult(bookmark, changed = desired != current)

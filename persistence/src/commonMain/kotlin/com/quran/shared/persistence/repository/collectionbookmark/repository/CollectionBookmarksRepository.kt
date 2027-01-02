@@ -1,9 +1,11 @@
 package com.quran.shared.persistence.repository.collectionbookmark.repository
 
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.persistence.model.AyahHighlight
 import com.quran.shared.persistence.model.AyahHighlightColor
 import com.quran.shared.persistence.model.CollectionAyahBookmark
 import com.quran.shared.persistence.util.PlatformDateTime
+import com.quran.shared.persistence.util.currentPlatformDateTime
 import kotlinx.coroutines.flow.Flow
 
 interface CollectionBookmarksRepository {
@@ -22,6 +24,39 @@ interface CollectionBookmarksRepository {
         color: AyahHighlightColor,
         timestamp: PlatformDateTime
     ): AyahHighlight
+
+    /**
+     * Sets the highlight color for one ayah and attaches an optional validated lowercase UUIDv4
+     * [actionId] to the newly created highlight membership.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    suspend fun setHighlight(
+        sura: Int,
+        ayah: Int,
+        color: AyahHighlightColor,
+        actionId: String?
+    ): AyahHighlight {
+        ActionId.requireValidOrNull(actionId)
+        return setHighlight(sura, ayah, color, currentPlatformDateTime())
+    }
+
+    /**
+     * Sets the highlight color for one ayah at [timestamp] and attaches an optional validated
+     * lowercase UUIDv4 [actionId] to the newly created highlight membership.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    suspend fun setHighlight(
+        sura: Int,
+        ayah: Int,
+        color: AyahHighlightColor,
+        timestamp: PlatformDateTime,
+        actionId: String?
+    ): AyahHighlight {
+        ActionId.requireValidOrNull(actionId)
+        return setHighlight(sura, ayah, color, timestamp)
+    }
 
     /**
      * Deletes the highlight from one ayah by removing all its highlight memberships, using the
@@ -84,6 +119,39 @@ interface CollectionBookmarksRepository {
         ayah: Int,
         timestamp: PlatformDateTime
     ): CollectionAyahBookmark
+
+    /**
+     * Links an ayah to an active saved collection with an optional validated lowercase UUIDv4
+     * [actionId] attached to a newly created membership.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    suspend fun addAyahBookmarkToCollection(
+        collectionId: String,
+        sura: Int,
+        ayah: Int,
+        actionId: String?
+    ): CollectionAyahBookmark {
+        ActionId.requireValidOrNull(actionId)
+        return addAyahBookmarkToCollection(collectionId, sura, ayah)
+    }
+
+    /**
+     * Links an ayah to an active saved collection at [timestamp] with an optional validated
+     * lowercase UUIDv4 [actionId] attached to a newly created membership.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    suspend fun addAyahBookmarkToCollection(
+        collectionId: String,
+        sura: Int,
+        ayah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
+    ): CollectionAyahBookmark {
+        ActionId.requireValidOrNull(actionId)
+        return addAyahBookmarkToCollection(collectionId, sura, ayah, timestamp)
+    }
 
     /**
      * Removes the ayah bookmark [bookmarkId] from the collection [collectionId].

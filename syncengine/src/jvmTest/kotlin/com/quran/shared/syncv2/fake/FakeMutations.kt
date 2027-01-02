@@ -66,24 +66,30 @@ class FakeMutations(private val account: FakeAccount, private val legacyFavorite
     }
 
     /** Applies validated data; returns the resource id the POST response reports. */
-    fun apply(resource: String, type: String, resourceId: String?, data: JsonObject): String? = when (resource) {
+    fun apply(resource: String, type: String, resourceId: String?, data: JsonObject, actionId: String? = null): String? = when (resource) {
         "COLLECTION" -> collection(type, resourceId, data)
-        "BOOKMARK" -> bookmark(type, resourceId, data)
+        "BOOKMARK" -> bookmark(type, resourceId, data, actionId)
         "COLLECTION_BOOKMARK" -> membership(type, data)
-        "NOTE" -> note(type, resourceId, data)
+        "NOTE" -> note(type, resourceId, data, actionId)
         "READING_BOOKMARK" -> FakeReadingBookmarks(account).apply(type, resourceId, data)
         else -> session(type, resourceId, data)
     }
 
     // region NOTE (resources/note.ts): no natural key, so a CREATE always makes a new note; ranges are immutable.
-    private fun note(type: String, id: String?, data: JsonObject): String? = when (type) {
+    private fun note(type: String, id: String?, data: JsonObject, actionId: String?): String? = when (type) {
         "CREATE" -> {
             val newId = account.newId("note")
             val createdAt = data.timestamp("clientCreatedAt") ?: account.now()
             val ranges = (data["ranges"] as JsonArray).map { (it as JsonPrimitive).content }
             // rangesToIndices throws a plain Error for a verse that doesn't exist or a reversed range: a 500.
             if (ranges.any { !validRange(it) }) throw HttpError(500, "ServerError", "Something went wrong")
-            account.notes[newId] = FNote(data.str("body")!!, ranges, createdAt, data.timestamp("clientUpdatedAt") ?: createdAt)
+            account.notes[newId] = FNote(
+                data.str("body")!!,
+                ranges,
+                createdAt,
+                data.timestamp("clientUpdatedAt") ?: createdAt,
+                actionId = actionId
+            )
             account.log("NOTE", newId, "CREATE")
             newId
         }
@@ -163,7 +169,7 @@ class FakeMutations(private val account: FakeAccount, private val legacyFavorite
     // endregion
 
     // region BOOKMARK (bookmarks/addBookmark, resources/bookmark.ts)
-    private fun bookmark(type: String, id: String?, data: JsonObject): String? = when (type) {
+    private fun bookmark(type: String, id: String?, data: JsonObject, actionId: String?): String? = when (type) {
         "CREATE" -> {
             val (key, verse) = verseOf(data)
             val existing = findBookmark(key, verse)
@@ -174,7 +180,7 @@ class FakeMutations(private val account: FakeAccount, private val legacyFavorite
                 existing
             } else {
                 // A new bookmark goes into Favorites by default.
-                createBookmark(key, verse, inDefault = true, data)
+                createBookmark(key, verse, inDefault = true, data, actionId)
             }
         }
         else -> {
@@ -190,10 +196,12 @@ class FakeMutations(private val account: FakeAccount, private val legacyFavorite
         }
     }
 
-    private fun createBookmark(key: Int, verse: Int, inDefault: Boolean, data: JsonObject): String {
+    private fun createBookmark(key: Int, verse: Int, inDefault: Boolean, data: JsonObject, actionId: String? = null): String {
         val id = account.newId("bm")
         val createdAt = data.timestamp("clientCreatedAt") ?: account.now()
-        account.bookmarks[id] = FBookmark(key, verse, inDefault, false, createdAt, data.timestamp("clientUpdatedAt") ?: createdAt)
+        account.bookmarks[id] = FBookmark(
+            key, verse, inDefault, false, createdAt, data.timestamp("clientUpdatedAt") ?: createdAt, actionId
+        )
         account.log("BOOKMARK", id, "CREATE")
         if (inDefault) logFavorites(id, "CREATE")
         return id

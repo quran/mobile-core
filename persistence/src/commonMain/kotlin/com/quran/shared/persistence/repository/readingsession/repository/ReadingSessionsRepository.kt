@@ -1,5 +1,6 @@
 package com.quran.shared.persistence.repository.readingsession.repository
 
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.persistence.model.ReadingSession
 import com.quran.shared.persistence.util.PlatformDateTime
 import com.rickclephas.kmp.nativecoroutines.NativeCoroutines
@@ -29,6 +30,29 @@ interface ReadingSessionsRepository {
     suspend fun addReadingSession(sura: Int, ayah: Int, timestamp: PlatformDateTime): ReadingSession
 
     /**
+     * Add a reading session with an optional validated lowercase UUIDv4 [actionId] for sync
+     * attribution when creating an unsynced session.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun addReadingSession(sura: Int, ayah: Int, actionId: String?): ReadingSession {
+        ActionId.requireValidOrNull(actionId)
+        return addReadingSession(sura, ayah)
+    }
+
+    @NativeCoroutines
+    suspend fun addReadingSession(
+        sura: Int,
+        ayah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
+    ): ReadingSession {
+        ActionId.requireValidOrNull(actionId)
+        return addReadingSession(sura, ayah, timestamp)
+    }
+
+    /**
      * Update an existing active reading session by its mobile-sync ID. If another active
      * session already occupies the destination, the source is deleted and the destination
      * is updated instead.
@@ -56,6 +80,30 @@ interface ReadingSessionsRepository {
         ayah: Int,
         timestamp: PlatformDateTime
     ): ReadingSession
+
+    /**
+     * Updates a reading session (or creates one if [id] is missing) with an optional validated
+     * lowercase UUIDv4 [actionId] attached if an unsynced session is created.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    @NativeCoroutines
+    suspend fun updateReadingSession(id: String, sura: Int, ayah: Int, actionId: String?): ReadingSession {
+        ActionId.requireValidOrNull(actionId)
+        return updateReadingSession(id, sura, ayah)
+    }
+
+    @NativeCoroutines
+    suspend fun updateReadingSession(
+        id: String,
+        sura: Int,
+        ayah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
+    ): ReadingSession {
+        ActionId.requireValidOrNull(actionId)
+        return updateReadingSession(id, sura, ayah, timestamp)
+    }
 
     /**
      * Returns a flow of all reading sessions for observation.

@@ -1,8 +1,11 @@
 package com.quran.shared.persistence.repository.readingsession
 
+import com.quran.shared.mutations.ActionId
+import com.quran.shared.syncv2.SyncStore
 import com.quran.shared.syncv2.db.Reading_session
 import com.quran.shared.syncv2.db.SyncV2Database
 import com.quran.shared.syncv2.types.ReadingSessionsRepository
+import com.quran.shared.syncv2.types.ReadingSessionsType
 
 /**
  * The one write path for reading sessions, so every local write keeps the same rules: one session per verse, and only
@@ -11,6 +14,7 @@ import com.quran.shared.syncv2.types.ReadingSessionsRepository
  */
 internal class ReadingSessionStore(private val database: SyncV2Database) {
     private val queries get() = database.sessionsQueries
+    private val syncStore = SyncStore(database)
 
     /** Newest first. */
     fun all(): List<Reading_session> = queries.all().executeAsList()
@@ -20,7 +24,8 @@ internal class ReadingSessionStore(private val database: SyncV2Database) {
     fun at(sura: Int, ayah: Int): Reading_session? = queries.at(sura.toLong(), ayah.toLong()).executeAsOneOrNull()
 
     /** Inserts a session, or moves an existing one at the verse to [updatedAt]; then prunes. Returns its id. */
-    fun visit(sura: Int, ayah: Int, createdAt: Long, updatedAt: Long = createdAt): Long {
+    fun visit(sura: Int, ayah: Int, createdAt: Long, updatedAt: Long = createdAt, actionId: String? = null): Long {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         val existing = at(sura, ayah)
         val localId = if (existing == null) {
             queries.insert(sura.toLong(), ayah.toLong(), createdAt, updatedAt)
@@ -30,6 +35,9 @@ internal class ReadingSessionStore(private val database: SyncV2Database) {
             existing.local_id
         }
         prune()
+        if (get(localId) != null) {
+            syncStore.setPendingActionId(ReadingSessionsType.TYPE_NAME, localId, normalizedActionId)
+        }
         return localId
     }
 
@@ -43,6 +51,7 @@ internal class ReadingSessionStore(private val database: SyncV2Database) {
             queries.update(sura.toLong(), ayah.toLong(), updatedAt, localId)
             localId
         } else {
+            syncStore.clearPendingActionId(ReadingSessionsType.TYPE_NAME, localId)
             queries.delete(localId)
             queries.update(sura.toLong(), ayah.toLong(), updatedAt, target.local_id)
             target.local_id
@@ -52,6 +61,7 @@ internal class ReadingSessionStore(private val database: SyncV2Database) {
     }
 
     fun delete(localId: Long) {
+        syncStore.clearPendingActionId(ReadingSessionsType.TYPE_NAME, localId)
         queries.delete(localId)
     }
 

@@ -1,6 +1,7 @@
 package com.quran.shared.syncv2.types
 
 import com.quran.shared.logging.mobileSyncLogger
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.mutations.ServerTextLimit
 import com.quran.shared.mutations.trimLikeServer
 import com.quran.shared.syncv2.Change
@@ -13,6 +14,7 @@ import com.quran.shared.syncv2.RemoteEntry
 import com.quran.shared.syncv2.RemoteItem
 import com.quran.shared.syncv2.State
 import com.quran.shared.syncv2.SyncRow
+import com.quran.shared.syncv2.SyncStore
 import com.quran.shared.syncv2.SyncType
 import com.quran.shared.syncv2.db.SyncV2Database
 import com.quran.shared.syncv2.epochMillis
@@ -91,21 +93,41 @@ data class ReadingBookmark(
 /** Plain CRUD over `reading_bookmark`: one row per slot, which a clear keeps (with its name and metadata). */
 class ReadingBookmarksRepository(private val database: SyncV2Database) {
     private val type = ReadingBookmarksType(database)
+    private val syncStore = SyncStore(database)
 
     fun readingBookmarks(): List<ReadingBookmark> = type.readAll().map { (localId, state) -> ReadingBookmarksType.toBookmark(localId, state) }
 
-    fun set(slot: Int, location: ReadingLocation, at: Long) = write(slot, at) { it.copy(location = location) }
+    fun set(slot: Int, location: ReadingLocation, at: Long, actionId: String? = null) {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
+        database.transaction {
+            val existing = readingBookmarks().firstOrNull { it.slot == slot }
+            val localId = writeRow(slot, at) { it.copy(location = location) }
+            when {
+                normalizedActionId != null -> syncStore.setPendingActionId(ReadingBookmarksType.TYPE_NAME, localId, normalizedActionId)
+                existing != null && existing.location != location ->
+                    syncStore.clearPendingActionId(ReadingBookmarksType.TYPE_NAME, localId)
+            }
+        }
+    }
 
     /** The server trims names and stores an empty one as null; so does this. */
-    fun rename(slot: Int, name: String?, at: Long) = write(slot, at) { it.copy(name = name?.trimLikeServer()?.ifEmpty { null }) }
+    fun rename(slot: Int, name: String?, at: Long) = database.transaction {
+        writeRow(slot, at) { it.copy(name = name?.trimLikeServer()?.ifEmpty { null }) }
+    }
 
-    fun clear(slot: Int, at: Long) = write(slot, at) { it.copy(location = null) }
+    fun clear(slot: Int, at: Long) = database.transaction {
+        val localId = writeRow(slot, at) { it.copy(location = null) }
+        syncStore.clearPendingActionId(ReadingBookmarksType.TYPE_NAME, localId)
+    }
 
-    private fun write(slot: Int, at: Long, change: (ReadingBookmark) -> ReadingBookmark) = database.transaction {
+    private fun writeRow(slot: Int, at: Long, change: (ReadingBookmark) -> ReadingBookmark): Long {
         val existing = readingBookmarks().firstOrNull { it.slot == slot }
         val next = change(existing ?: ReadingBookmark(0, slot, null, null, null, at, at))
         val state = ReadingBookmarksType.bookmarkState(next.slot, next.name, next.location, next.metadata, next.createdAt, at)
-        if (existing == null) type.insert(state) else type.update(existing.localId, state)
+        return if (existing == null) type.insert(state) else {
+            type.update(existing.localId, state)
+            existing.localId
+        }
     }
 }
 
@@ -122,7 +144,7 @@ class ReadingBookmarksRepository(private val database: SyncV2Database) {
 class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
     private val queries get() = database.readingBookmarksQueries
     private val logger = mobileSyncLogger("SyncV2ReadingBookmarks")
-    override val name = "READING_BOOKMARK"
+    override val name = TYPE_NAME
     override val ignoredFields = setOf(CREATED_AT.name, UPDATED_AT.name)
 
     override fun naturalKey(state: State) = state[SLOT].toString()
@@ -217,6 +239,7 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
                     val borrowed = destination.working?.takeUnless { merger.same(it, destination.base) }
                     placements[destination] = Placement(source, borrowed)
                     destination.working = placeInSpare(source, spare, destination.working)
+                    if (destination.base == null) destination.pendingActionId = item.pendingActionId
                     moved = destination
                 }
                 else -> item.working = withoutSpare(item, source, merger)
@@ -392,6 +415,7 @@ class ReadingBookmarksType(private val database: SyncV2Database) : SyncType {
     }
 
     companion object {
+        const val TYPE_NAME = "READING_BOOKMARK"
         private val SLOT = Field.int("slot")
         private val NAME = Field.string("name")
         /** The whole location as one value, `type:key:verse:mushaf` (verse empty but for ayahs). */

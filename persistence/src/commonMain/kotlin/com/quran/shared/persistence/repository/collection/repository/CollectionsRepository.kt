@@ -1,5 +1,6 @@
 package com.quran.shared.persistence.repository.collection.repository
 
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.persistence.model.Collection
 import com.quran.shared.persistence.util.PlatformDateTime
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +30,26 @@ interface CollectionsRepository {
      * @throws com.quran.shared.persistence.ReservedCollectionNameException when [name] is reserved.
      */
     suspend fun addCollection(name: String, timestamp: PlatformDateTime): Collection
+
+    /**
+     * Add a collection with an optional validated lowercase UUIDv4 [actionId] for sync attribution.
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    suspend fun addCollection(name: String, actionId: String?): Collection {
+        ActionId.requireValidOrNull(actionId)
+        return addCollection(name)
+    }
+
+    /**
+     * Add a collection with an explicit [timestamp] and optional validated lowercase UUIDv4 [actionId].
+     *
+     * @throws IllegalArgumentException when [actionId] is non-null and not a valid UUIDv4.
+     */
+    suspend fun addCollection(name: String, timestamp: PlatformDateTime, actionId: String?): Collection {
+        ActionId.requireValidOrNull(actionId)
+        return addCollection(name, timestamp)
+    }
 
     /**
      * Update the name of a collection identified by its mobile-sync ID.

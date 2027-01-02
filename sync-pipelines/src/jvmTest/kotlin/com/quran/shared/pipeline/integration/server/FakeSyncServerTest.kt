@@ -317,6 +317,48 @@ class FakeSyncServerTest {
         assertEquals(mapOf("small" to "", "medium" to "", "large" to ""), avatarsFor(null))
     }
 
+    @Test
+    fun `POST x-action-id mirrors users-backend#2749 validation and single-mutation CREATE propagation`() {
+        val actionId = "550e8400-e29b-41d4-a716-446655440000"
+
+        // Malformed and empty x-action-id headers are rejected with 422 ValidationError.
+        listOf("not-a-uuid", "", "550e8400-e29b-11d4-a716-446655440000").forEach { bad ->
+            val badResponse = post(server.head(ALICE), mutation("NOTE", "CREATE", data = NOTE), actionIdHeader = bad)
+            assertEquals(422, badResponse.statusCode(), bad)
+            val err = errorOf(badResponse)
+            assertEquals("ValidationError", err.str("code"))
+            assertEquals("INVALID", err["details"]!!.jsonObject.str("actionId"))
+        }
+
+        // Sending actionId inside mutation.data fails Joi body validation with 422.
+        val bodyWithActionId = """{"body":"A valid note body","ranges":["1:1-1:7"],"actionId":"$actionId"}"""
+        val bodyRejected = post(server.head(ALICE), mutation("NOTE", "CREATE", data = bodyWithActionId))
+        assertEquals(422, bodyRejected.statusCode())
+        assertEquals("\"actionId\" is not allowed", errorOf(bodyRejected).str("message"))
+
+        // Multi-mutation POST ignores x-action-id header (distinct mutations never share one actionId).
+        val multi = post(
+            server.head(ALICE),
+            mutation("NOTE", "CREATE", data = NOTE),
+            mutation("NOTE", "CREATE", data = """{"body":"Second valid note","ranges":["2:255-2:255"]}"""),
+            actionIdHeader = actionId.uppercase()
+        )
+        assertEquals(200, multi.statusCode())
+        assertEquals(listOf<String?>(null, null), server.state(ALICE).notes.map { it.actionId })
+
+        // Single-mutation CREATE with valid uppercase x-action-id persists lowercase actionId; GET omits it.
+        val single = post(
+            server.head(ALICE),
+            mutation("NOTE", "CREATE", data = """{"body":"Single tracked note","ranges":["2:256-2:256"]}"""),
+            actionIdHeader = actionId.uppercase()
+        )
+        assertEquals(200, single.statusCode())
+        val stored = server.state(ALICE).notes.single { it.body == "Single tracked note" }
+        assertEquals(actionId, stored.actionId)
+        val getEntry = get(since = 0).single { it.str("resourceId") == stored.id }
+        assertFalse("actionId" in getEntry["data"]!!.jsonObject)
+    }
+
     private fun mutation(resource: String, type: String, resourceId: String? = null, data: String? = null) = buildString {
         append("""{"resource":"$resource","type":"$type"""")
         resourceId?.let { append(""","resourceId":"$it"""") }
@@ -324,14 +366,16 @@ class FakeSyncServerTest {
         append("}")
     }
 
-    private fun post(lastMutationAt: Long, vararg mutations: String): HttpResponse<String> = http.send(
-        HttpRequest.newBuilder(URI("${server.url}/v1/sync?lastMutationAt=$lastMutationAt"))
+    private fun post(lastMutationAt: Long, vararg mutations: String, actionIdHeader: String? = null): HttpResponse<String> {
+        val builder = HttpRequest.newBuilder(URI("${server.url}/v1/sync?lastMutationAt=$lastMutationAt"))
             .header("x-auth-token", token)
             .header("Content-Type", "application/json")
-            .POST(HttpRequest.BodyPublishers.ofString("""{"mutations":[${mutations.joinToString(",")}]}"""))
-            .build(),
-        HttpResponse.BodyHandlers.ofString()
-    )
+        if (actionIdHeader != null) builder.header("x-action-id", actionIdHeader)
+        return http.send(
+            builder.POST(HttpRequest.BodyPublishers.ofString("""{"mutations":[${mutations.joinToString(",")}]}""")).build(),
+            HttpResponse.BodyHandlers.ofString()
+        )
+    }
 
     private fun getResponse(since: Long, page: Int = 1, limit: Int = 1000, lastMutationAt: Any? = null): HttpResponse<String> {
         val continuation = lastMutationAt?.let { "&lastMutationAt=$it" }.orEmpty()

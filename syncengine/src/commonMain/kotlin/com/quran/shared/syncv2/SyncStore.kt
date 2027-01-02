@@ -1,5 +1,6 @@
 package com.quran.shared.syncv2
 
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.syncv2.db.SyncV2Database
 import com.quran.shared.syncv2.db.Sync_item
 import kotlinx.serialization.DeserializationStrategy
@@ -18,7 +19,12 @@ data class SyncRow(
     val heldReason: String? = null,
     val heldState: State? = null,
     /** When a hold caused by a server error expires (epoch ms); null for holds that wait for an edit. */
-    val heldUntil: Long? = null
+    val heldUntil: Long? = null,
+    /**
+     * Optional validated lowercase UUIDv4 attached to a local create until it settles on the server,
+     * preserved across restarts and sync retries.
+     */
+    val pendingActionId: String? = null
 ) {
     fun unheld() = copy(heldReason = null, heldState = null, heldUntil = null)
 }
@@ -60,7 +66,7 @@ class SyncStore(val database: SyncV2Database) {
 
     /** Writes [row], or removes it when it carries nothing. A remote id moves to its new owner. */
     fun put(type: String, row: SyncRow) {
-        if (row.remoteId == null && row.base == null && row.heldReason == null) {
+        if (row.remoteId == null && row.base == null && row.heldReason == null && row.pendingActionId == null) {
             queries.delete(type, row.localId)
             return
         }
@@ -69,8 +75,29 @@ class SyncStore(val database: SyncV2Database) {
         }
         queries.upsert(
             type, row.localId, row.remoteId, row.base?.let(::encode),
-            row.heldReason, row.heldState?.let(::encode), row.heldUntil
+            row.heldReason, row.heldState?.let(::encode), row.heldUntil, row.pendingActionId
         )
+    }
+
+    /**
+     * Records a validated lowercase UUIDv4 [actionId] on a not-yet-synced item (`base == null`) so
+     * its outgoing `CREATE` carries `x-action-id` across restarts and sync retries. No-op when
+     * [actionId] is null or when the item already has a synced base.
+     */
+    fun setPendingActionId(type: String, localId: Long, actionId: String?) {
+        val normalized = ActionId.requireValidOrNull(actionId) ?: return
+        val existing = row(type, localId)
+        if (existing?.base != null) return
+        val updated = (existing ?: SyncRow(localId, remoteId = null, base = null))
+            .copy(pendingActionId = normalized)
+        put(type, updated)
+    }
+
+    /** Clears any pending create action id on [localId], removing the row if it carries nothing else. */
+    fun clearPendingActionId(type: String, localId: Long) {
+        val existing = row(type, localId) ?: return
+        if (existing.pendingActionId == null) return
+        put(type, existing.copy(pendingActionId = null))
     }
 
     /**
@@ -169,7 +196,8 @@ class SyncStore(val database: SyncV2Database) {
         base = base_json?.let(::decode),
         heldReason = held_reason,
         heldState = held_json?.let(::decode),
-        heldUntil = held_until
+        heldUntil = held_until,
+        pendingActionId = pending_action_id
     )
 
     companion object {

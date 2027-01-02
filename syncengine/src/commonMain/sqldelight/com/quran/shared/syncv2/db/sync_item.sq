@@ -11,6 +11,7 @@ CREATE TABLE sync_item(
   held_reason TEXT,
   held_json TEXT,
   held_until INTEGER,
+  pending_action_id TEXT,
   PRIMARY KEY (resource, local_id)
 );
 
@@ -26,8 +27,8 @@ byRemote:
 SELECT * FROM sync_item WHERE resource = ? AND remote_id = ?;
 
 upsert:
-INSERT OR REPLACE INTO sync_item(resource, local_id, remote_id, base_json, held_reason, held_json, held_until)
-VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT OR REPLACE INTO sync_item(resource, local_id, remote_id, base_json, held_reason, held_json, held_until, pending_action_id)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 delete:
 DELETE FROM sync_item WHERE resource = ? AND local_id = ?;

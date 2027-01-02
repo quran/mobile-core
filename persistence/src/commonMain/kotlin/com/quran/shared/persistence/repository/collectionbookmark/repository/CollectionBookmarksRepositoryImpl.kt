@@ -2,6 +2,7 @@ package com.quran.shared.persistence.repository.collectionbookmark.repository
 
 import app.cash.sqldelight.coroutines.asFlow
 import com.quran.shared.di.AppScope
+import com.quran.shared.mutations.ActionId
 import com.quran.shared.persistence.model.AyahHighlight
 import com.quran.shared.persistence.model.AyahHighlightColor
 import com.quran.shared.persistence.model.CollectionAyahBookmark
@@ -58,11 +59,27 @@ class CollectionBookmarksRepositoryImpl(
         ayah: Int,
         color: AyahHighlightColor,
         timestamp: PlatformDateTime
+    ): AyahHighlight = setHighlight(sura, ayah, color, timestamp, actionId = null)
+
+    override suspend fun setHighlight(
+        sura: Int,
+        ayah: Int,
+        color: AyahHighlightColor,
+        actionId: String?
+    ): AyahHighlight = setHighlight(sura, ayah, color, currentPlatformDateTime(), actionId)
+
+    override suspend fun setHighlight(
+        sura: Int,
+        ayah: Int,
+        color: AyahHighlightColor,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): AyahHighlight {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         val at = timestamp.toEpochMillisecondsFromPlatform()
         return withContext(Dispatchers.IO) {
             database.transactionWithResult {
-                val membership = store.setHighlight(sura, ayah, color, at)
+                val membership = store.setHighlight(sura, ayah, color, at, normalizedActionId)
                 AyahHighlight(sura, ayah, color, Instant.fromEpochMilliseconds(membership.created_at).toPlatform())
             }
         }
@@ -97,14 +114,32 @@ class CollectionBookmarksRepositoryImpl(
     }
 
     override suspend fun addAyahBookmarkToCollection(collectionId: String, sura: Int, ayah: Int): CollectionAyahBookmark =
-        addAyahBookmarkToCollection(collectionId, sura, ayah, currentPlatformDateTime())
+        addAyahBookmarkToCollection(collectionId, sura, ayah, currentPlatformDateTime(), actionId = null)
 
     override suspend fun addAyahBookmarkToCollection(
         collectionId: String,
         sura: Int,
         ayah: Int,
         timestamp: PlatformDateTime
+    ): CollectionAyahBookmark =
+        addAyahBookmarkToCollection(collectionId, sura, ayah, timestamp, actionId = null)
+
+    override suspend fun addAyahBookmarkToCollection(
+        collectionId: String,
+        sura: Int,
+        ayah: Int,
+        actionId: String?
+    ): CollectionAyahBookmark =
+        addAyahBookmarkToCollection(collectionId, sura, ayah, currentPlatformDateTime(), actionId)
+
+    override suspend fun addAyahBookmarkToCollection(
+        collectionId: String,
+        sura: Int,
+        ayah: Int,
+        timestamp: PlatformDateTime,
+        actionId: String?
     ): CollectionAyahBookmark {
+        val normalizedActionId = ActionId.requireValidOrNull(actionId)
         val at = timestamp.toEpochMillisecondsFromPlatform()
         return withContext(Dispatchers.IO) {
             database.transactionWithResult {
@@ -112,7 +147,7 @@ class CollectionBookmarksRepositoryImpl(
                     "Collection not found for id=$collectionId."
                 }
                 require(!collection.isHighlight) { "Highlight collections must be changed through setHighlight." }
-                store.addVerse(collection.local_id, sura, ayah, at)
+                store.addVerse(collection.local_id, sura, ayah, at, normalizedActionId)
                 requireNotNull(store.membership(collection.local_id, sura, ayah)).toCollectionAyahBookmark()
             }
         }
